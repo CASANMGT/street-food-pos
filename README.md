@@ -1,0 +1,69 @@
+# Street Food POS
+
+A modern street food Point of Sale with **Buyer**, **Merchant**, and **Queue Display** modes. Built with React + Vite, with QRIS simulation, queue management, promotions, and financial summary.
+
+## Main Features
+
+### Buyer
+
+- Browse menu by priority category (Food, Snacks, Drinks)
+- Search by name/description
+- View item image, description, price (IDR), cook-time estimate
+- **Checkout confirmation page** before pay:
+  - subtotal
+  - promo discount (minus)
+  - final total to pay
+  - item-level discount breakdown
+- Pay with QRIS code
+- My Booking tabs: **Waiting / Ready / Complete**
+- Track queue position ("people ahead")
+
+### Merchant
+
+- Order board: Pending Payment, Paid, Preparing, Ready
+- Move order state and confirm payment
+- Menu management (add/edit/delete + image URL + cook minutes)
+- Promotion management:
+  - time window
+  - day filter (**Every day / Weekday / Weekend**)
+  - target all menu / single menu
+- Financial tab (filters, KPI, best-selling 30 days, receipt detail, CSV export)
+- Quick role switch back to Buyer
+
+### Queue Display (Tablet/TV)
+
+- Dedicated page: `/display`
+- Large queue numbers for **Preparing** and **Ready**
+- Auto-refresh from local storage every 2 seconds
+- Useful for customer-facing screen near pickup area
+
+### UX and Layout
+
+- Top bar + persistent sidebar
+- EN/ID language toggle
+- Modern dark theme UI
+- Mobile-friendly checkout/cart improvements
+- In-app changelog at `/changelog`
+
+## Setup
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`.
+
+## Routes
+
+- `/buyer` — Buyer experience
+- `/merchant` — Merchant dashboard
+- `/display` — Customer queue display panel
+- `/changelog` — Release notes
+
+## Documentation
+
+- `CHANGELOG.md` — release history
+- `ROADMAP.md` — planned improvements
+- `ARCHITECTURE.md` — system architecture and target structure plan
+- `SKILLS.md` — team and product operation skills matrix
