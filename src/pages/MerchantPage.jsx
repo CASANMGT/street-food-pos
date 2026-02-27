@@ -1,17 +1,49 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMenu, useOrders, usePromotions } from '../hooks/useLocalStorage'
-import { CATEGORIES } from '../data/menuData'
+import { CATEGORIES, STORAGE_KEYS } from '../data/menuData'
 import { AppLayout } from '../components/AppLayout'
 import { QRISPayment } from '../components/QRISPayment'
 import { QueueBadge } from '../components/QueueBadge'
 import { formatIDR } from '../utils/formatIDR'
+import { isSupabaseEnabled } from '../services/supabaseClient'
+import { supabaseStore } from '../services/supabaseStore'
 
 export function MerchantPage({ locale = 'id', setLocale }) {
-  const CHANGELOG_VERSION = 'v1.3.0'
+  const CHANGELOG_VERSION = 'v1.4.0'
   const t = {
-    id: { home: 'Home', buyer: 'Buyer', merchant: 'Merchant', cancel: 'Batal', display: 'Layar Antrian', changelog: 'Changelog' },
-    en: { home: 'Home', buyer: 'Buyer', merchant: 'Merchant', cancel: 'Cancel', display: 'Queue Display', changelog: 'Changelog' },
+    id: {
+      home: 'Home',
+      buyer: 'Buyer',
+      merchant: 'Merchant',
+      cancel: 'Batal',
+      display: 'Layar Antrian',
+      changelog: 'Changelog',
+      settings: 'Settings',
+      migrate: 'Migrasi Local Data ke Supabase',
+      migrating: 'Migrasi...',
+      migrateSuccess: 'Migrasi selesai',
+      migrateFail: 'Migrasi gagal',
+      supabaseOn: 'Supabase terhubung',
+      supabaseOff: 'Supabase belum dikonfigurasi',
+      openChangelog: 'Lihat Changelog',
+    },
+    en: {
+      home: 'Home',
+      buyer: 'Buyer',
+      merchant: 'Merchant',
+      cancel: 'Cancel',
+      display: 'Queue Display',
+      changelog: 'Changelog',
+      settings: 'Settings',
+      migrate: 'Migrate Local Data to Supabase',
+      migrating: 'Migrating...',
+      migrateSuccess: 'Migration completed',
+      migrateFail: 'Migration failed',
+      supabaseOn: 'Supabase connected',
+      supabaseOff: 'Supabase not configured',
+      openChangelog: 'Open Changelog',
+    },
   }[locale]
   const { menu, addItem, updateItem, removeItem } = useMenu()
   const { orders, updateOrderStatus, updateOrderPaymentStatus } = useOrders()
@@ -26,6 +58,7 @@ export function MerchantPage({ locale = 'id', setLocale }) {
   const [selectedReceipt, setSelectedReceipt] = useState(null)
   const [toast, setToast] = useState(null)
   const [editing, setEditing] = useState(null)
+  const [isMigrating, setIsMigrating] = useState(false)
   const [promoError, setPromoError] = useState('')
   const [promoForm, setPromoForm] = useState({
     title: '',
@@ -222,6 +255,40 @@ export function MerchantPage({ locale = 'id', setLocale }) {
     showToast(`Order moved to ${status}`)
   }
 
+  const parseLocalArray = (key) => {
+    try {
+      const raw = localStorage.getItem(key)
+      const parsed = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  }
+
+  const handleMigrateLocalToSupabase = async () => {
+    if (!isSupabaseEnabled) {
+      showToast(t.supabaseOff)
+      return
+    }
+    setIsMigrating(true)
+    try {
+      const localMenu = parseLocalArray(STORAGE_KEYS.MENU)
+      const localOrders = parseLocalArray(STORAGE_KEYS.ORDERS)
+      const localPromos = parseLocalArray(STORAGE_KEYS.PROMOTIONS)
+      await Promise.all([
+        ...localMenu.map((item) => supabaseStore.upsertMenuItem(item)),
+        ...localOrders.map((item) => supabaseStore.upsertOrderItem(item)),
+        ...localPromos.map((item) => supabaseStore.upsertPromotionItem(item)),
+      ])
+      showToast(`${t.migrateSuccess} (${localMenu.length} menu, ${localOrders.length} orders, ${localPromos.length} promos)`)
+    } catch (error) {
+      console.error(error)
+      showToast(t.migrateFail)
+    } finally {
+      setIsMigrating(false)
+    }
+  }
+
   const renderOrderCard = (order, actionNode) => (
     <div key={order.id} className="order-card">
       <div className="order-header">
@@ -311,6 +378,13 @@ export function MerchantPage({ locale = 'id', setLocale }) {
           onClick={() => setTab('finance')}
         >
           Financial
+        </button>
+        <button
+          type="button"
+          className={`sidebar-link ${tab === 'settings' ? 'active' : ''}`}
+          onClick={() => setTab('settings')}
+        >
+          {t.settings}
         </button>
       </nav>
     </>
@@ -761,6 +835,29 @@ export function MerchantPage({ locale = 'id', setLocale }) {
               </div>
             </>
           )}
+        </div>
+      )}
+      {tab === 'settings' && (
+        <div className="menu-section settings-panel">
+          <div className="queue-summary">
+            <span className="queue-summary-label">Supabase:</span>
+            <strong>{isSupabaseEnabled ? t.supabaseOn : t.supabaseOff}</strong>
+          </div>
+          <div className="settings-row">
+            <button
+              type="button"
+              className="status-btn active"
+              disabled={isMigrating || !isSupabaseEnabled}
+              onClick={handleMigrateLocalToSupabase}
+            >
+              {isMigrating ? t.migrating : t.migrate}
+            </button>
+          </div>
+          <div className="settings-row">
+            <Link to="/changelog" className="status-btn">
+              {t.openChangelog} {CHANGELOG_VERSION}
+            </Link>
+          </div>
         </div>
       )}
       {selectedReceipt && (

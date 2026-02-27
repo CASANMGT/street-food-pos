@@ -2,6 +2,20 @@
 
 All notable changes to Street Food POS are documented here.
 
+## [1.4.0] - 2026-02-27
+
+### Added
+
+- **Supabase/PostgreSQL support**
+  - Added Supabase client integration for app data sync
+  - Added `supabase/schema.sql` for PostgreSQL table + policy setup
+  - Added `.env.example` for Supabase configuration
+
+### Changed
+
+- `useLocalStorage` hooks now sync with Supabase when env vars are configured
+- App keeps localStorage fallback when Supabase is not configured
+
 ## [1.3.0] - 2026-02-26
 
 ### Added

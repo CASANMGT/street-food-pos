@@ -54,6 +54,20 @@ npm run dev
 
 Open `http://localhost:5173`.
 
+## Supabase (PostgreSQL) Setup
+
+The app now supports Supabase as the primary database (PostgreSQL).
+
+1. Copy `.env.example` to `.env`
+2. Fill:
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+3. In Supabase SQL Editor, run:
+   - `supabase/schema.sql`
+
+When Supabase env vars are present, the app syncs menu/orders/promotions with PostgreSQL.  
+If env vars are missing, it safely falls back to localStorage mode.
+
 ## Routes
 
 - `/buyer` — Buyer experience
