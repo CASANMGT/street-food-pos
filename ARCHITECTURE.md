@@ -77,6 +77,8 @@ src/
 - Move page-specific logic into feature folders
 - Add common types/models for `Order`, `Promotion`, `MenuItem`
 - Keep localStorage adapter for backward compatibility
+- Normalize promotion target schema for `all | single | multiple` menu references
+- Normalize media handling strategy for `image_url | image_data` payloads
 
 ### Phase B: Introduce Backend
 

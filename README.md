@@ -9,6 +9,8 @@ A modern street food Point of Sale with **Buyer**, **Merchant**, and **Queue Dis
 - Browse menu by priority category (Food, Snacks, Drinks)
 - Search by name/description
 - View item image, description, price (IDR), cook-time estimate
+- Menu cards include in-card status chips: **Best Seller**, **Promo aktif**, and **Sales (30 hari)**
+- Promotion banner carousel with image-first display
 - **Checkout confirmation page** before pay:
   - subtotal
   - promo discount (minus)
@@ -22,12 +24,12 @@ A modern street food Point of Sale with **Buyer**, **Merchant**, and **Queue Dis
 
 - Order board: Pending Payment, Paid, Preparing, Ready
 - Move order state and confirm payment
-- Menu management (add/edit/delete + image URL + cook minutes)
+- Menu management (add/edit/delete + image URL/upload + cook minutes)
 - Promotion management:
-  - time window
+  - time presets (**All Day / Morning / Lunch / Tea Time / Night / Custom**)
   - day filter (**Every day / Weekday / Weekend**)
-  - target all menu / single menu
-- Financial tab (filters, KPI, best-selling 30 days, receipt detail, CSV export)
+  - target **all menu / single menu / multiple menu**
+- Financial tab (7-day analytics, date-range filter, KPI, ranked best-selling, receipt detail, CSV export)
 - Quick role switch back to Buyer
 
 ### Queue Display (Tablet/TV)
@@ -43,7 +45,7 @@ A modern street food Point of Sale with **Buyer**, **Merchant**, and **Queue Dis
 - EN/ID language toggle
 - Modern dark theme UI
 - Mobile-friendly checkout/cart improvements
-- In-app changelog at `/changelog`
+- In-app changelog popout/page at `/changelog` (synced with latest release notes)
 
 ## Setup
 

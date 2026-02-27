@@ -5,7 +5,7 @@ Suggested skill ownership for operating and improving Street Food POS.
 ## Product Skills
 
 - Queue operations flow design (pending -> paid -> preparing -> ready -> completed)
-- Promotion strategy and schedule planning (all menu/single menu + weekday/weekend)
+- Promotion strategy and schedule planning (all/single/multiple menu + day/time presets)
 - Basic pricing and bundling decisions for street-food context
 - Bilingual UX copy writing (Indonesian + English)
 - Checkout confirmation UX with transparent discount communication
@@ -16,6 +16,7 @@ Suggested skill ownership for operating and improving Street Food POS.
 - Payment confirmation discipline (QRIS proof handling)
 - Queue display management for customer communication
 - Menu upkeep (photo quality, descriptions, cook-time estimates)
+- Image optimization workflow for local uploads (resolution/compression)
 
 ## Technical Skills
 
@@ -24,6 +25,7 @@ Suggested skill ownership for operating and improving Street Food POS.
 - Frontend UX/accessibility tuning for tablet and mobile
 - Data reporting basics (CSV export, KPI interpretation)
 - Promotion and checkout calculation integrity (discount math validation)
+- Client-side file handling (local upload to Data URL + preview/fallback)
 
 ## Recommended Next Skills to Add
 

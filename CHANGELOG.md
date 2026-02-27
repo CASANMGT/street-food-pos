@@ -2,6 +2,50 @@
 
 All notable changes to Street Food POS are documented here.
 
+## [1.5.1] - 2026-02-27
+
+### Added
+
+- Tailwind CSS setup for Vite app (`tailwindcss`, `postcss`, `autoprefixer`)
+- Local utility entrypoint `src/index.css` with Tailwind directives
+- Expanded promotion target mode: **all / single / multiple menu**
+- Promotion time presets: **All Day / Morning / Lunch / Tea Time / Night / Set Your Own**
+- Local image upload support for menu items and promo banners (file input)
+
+### Changed
+
+- Migrated core Buyer and Merchant UI blocks to Tailwind utilities
+- Updated Buyer menu cards for better mobile readability and stronger visual hierarchy
+- Updated menu card CTA text by locale (`Tambah` for ID, `Add` for EN)
+- Updated badge/capsule styling to match template amber palette
+- Finance analytics flow refined (7-day ordering newest-to-oldest + date-range filtering)
+- Cleaned up legacy unused CSS blocks after Tailwind migration
+
+## [1.5.0] - 2026-02-27
+
+### Added
+
+- **Promotion targeting and schedule upgrades**
+  - Target mode now supports **all / single / multiple menu**
+  - Added time presets: **All Day, Morning, Lunch, Tea Time, Night, Set Your Own**
+- **Local image upload support**
+  - Merchant can upload local image files for menu photos and promo banners
+  - Added recommended image resolution hints in forms
+- **Buyer UX enhancements**
+  - Promo section now uses image carousel
+  - Top-3 best sellers shown in buyer menu cards with trophy badge
+  - Sales and promo info moved into menu cards
+- **Finance UX improvements**
+  - 7-day bars ordered newest to oldest (left to right)
+  - Added date-range picker for multi-day filtering
+  - Best-selling list now displays rank numbers
+
+### Changed
+
+- Financial bar click now filters transaction list by selected day with clearable state
+- Promo discount matching now supports multiple menu targets in buyer checkout and menu listing
+- In-app changelog page updated to reflect latest releases (v1.5.x)
+
 ## [1.4.0] - 2026-02-27
 
 ### Added

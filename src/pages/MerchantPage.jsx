@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMenu, useOrders, usePromotions } from '../hooks/useLocalStorage'
-import { CATEGORIES, STORAGE_KEYS } from '../data/menuData'
+import { CATEGORIES, STORAGE_KEYS, MOCK_ORDERS } from '../data/menuData'
 import { AppLayout } from '../components/AppLayout'
 import { QRISPayment } from '../components/QRISPayment'
 import { QueueBadge } from '../components/QueueBadge'
@@ -11,6 +11,14 @@ import { supabaseStore } from '../services/supabaseStore'
 
 export function MerchantPage({ locale = 'id', setLocale }) {
   const CHANGELOG_VERSION = 'v1.4.0'
+  const PROMO_TIME_PRESETS = {
+    allDay: { label: 'All Day', start: null, end: null },
+    morning: { label: 'Morning (08:00-11:00)', start: '08:00', end: '11:00' },
+    lunch: { label: 'Lunch (11:00-14:00)', start: '11:00', end: '14:00' },
+    teaTime: { label: 'Tea Time (14:00-17:00)', start: '14:00', end: '17:00' },
+    night: { label: 'Night (20:00-22:00)', start: '20:00', end: '22:00' },
+    custom: { label: 'Set Your Own', start: null, end: null },
+  }
   const t = {
     id: {
       home: 'Home',
@@ -50,10 +58,10 @@ export function MerchantPage({ locale = 'id', setLocale }) {
   const { promotions, addPromotion, togglePromotion, removePromotion } = usePromotions()
   const [tab, setTab] = useState('orders')
   const [menuFilter, setMenuFilter] = useState('all')
-  const [financeFilter, setFinanceFilter] = useState('today')
   const [financeTab, setFinanceTab] = useState('transactions')
-  const [analyticsRange, setAnalyticsRange] = useState('7d')
   const [selectedAnalyticsDay, setSelectedAnalyticsDay] = useState(null)
+  const [financeDateFrom, setFinanceDateFrom] = useState('')
+  const [financeDateTo, setFinanceDateTo] = useState('')
   const [txPage, setTxPage] = useState(1)
   const [selectedReceipt, setSelectedReceipt] = useState(null)
   const [toast, setToast] = useState(null)
@@ -65,11 +73,14 @@ export function MerchantPage({ locale = 'id', setLocale }) {
     description: '',
     type: 'percent',
     value: '',
+    timePreset: 'allDay',
     startTime: '',
     endTime: '',
     appliesOn: 'all',
     targetType: 'all',
     targetMenuId: '',
+    targetMenuIds: [],
+    image: '',
   })
   const [form, setForm] = useState({
     name: '',
@@ -89,6 +100,15 @@ export function MerchantPage({ locale = 'id', setLocale }) {
   const resetForm = () => {
     setForm({ name: '', category: 'food', price: '', cookMinutes: '', description: '', image: '' })
     setEditing(null)
+  }
+  const readImageAsDataUrl = (file, onDone) => {
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : ''
+      onDone(result)
+    }
+    reader.readAsDataURL(file)
   }
 
   const handleAdd = (e) => {
@@ -133,57 +153,78 @@ export function MerchantPage({ locale = 'id', setLocale }) {
     ? menu
     : menu.filter((m) => m.category === menuFilter)
 
-  const inRange = (iso, filter) => {
-    const d = new Date(iso)
-    const now = new Date()
-    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-    if (filter === 'today') return d >= startToday
-    if (filter === 'yesterday') {
-      const y = new Date(startToday)
-      y.setDate(y.getDate() - 1)
-      return d >= y && d < startToday
-    }
-    if (filter === 'thisWeek') {
-      const wk = new Date(startToday)
-      wk.setDate(wk.getDate() - wk.getDay())
-      return d >= wk
-    }
-    if (filter === 'thisMonth') {
-      const m = new Date(now.getFullYear(), now.getMonth(), 1)
-      return d >= m
-    }
-    if (filter === 'lastMonth') {
-      const m0 = new Date(now.getFullYear(), now.getMonth(), 1)
-      const m1 = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-      return d >= m1 && d < m0
-    }
-    return true
+  const toLocalDayKey = (input) => {
+    const d = new Date(input)
+    const y = d.getFullYear()
+    const m = String(d.getMonth() + 1).padStart(2, '0')
+    const day = String(d.getDate()).padStart(2, '0')
+    return `${y}-${m}-${day}`
   }
 
-  const paidTransactions = orders.filter((o) => o.paymentStatus === 'paid' && inRange(o.createdAt, financeFilter))
-  const revenue = paidTransactions.reduce((sum, o) => sum + o.total, 0)
-  const transactionsCount = paidTransactions.length
+  const last7dStart = useMemo(() => {
+    const d = new Date()
+    d.setHours(0, 0, 0, 0)
+    d.setDate(d.getDate() - 6)
+    return d.getTime()
+  }, [])
+  const paidTransactions = orders
+    .filter((o) => o.paymentStatus === 'paid' && new Date(o.createdAt).getTime() >= last7dStart)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+  const paidTransactionsMock = MOCK_ORDERS
+    .filter((o) => o.paymentStatus === 'paid' && new Date(o.createdAt).getTime() >= last7dStart)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+  const financeBaseOrders = paidTransactions.length > 0 ? paidTransactions : paidTransactionsMock
+  const isUsingMockFinanceData = paidTransactions.length === 0 && paidTransactionsMock.length > 0
+  const earliest7dKey = useMemo(() => {
+    const d = new Date()
+    d.setHours(0, 0, 0, 0)
+    d.setDate(d.getDate() - 6)
+    return toLocalDayKey(d)
+  }, [])
+  const latest7dKey = useMemo(() => toLocalDayKey(new Date()), [])
+
+  useEffect(() => {
+    if (!financeDateFrom) setFinanceDateFrom(earliest7dKey)
+    if (!financeDateTo) setFinanceDateTo(latest7dKey)
+  }, [financeDateFrom, financeDateTo, earliest7dKey, latest7dKey])
+
+  const financeOrders = useMemo(() => {
+    const fromMs = financeDateFrom ? new Date(`${financeDateFrom}T00:00:00`).getTime() : null
+    const toMs = financeDateTo ? new Date(`${financeDateTo}T23:59:59.999`).getTime() : null
+    return financeBaseOrders.filter((o) => {
+      const t = new Date(o.createdAt).getTime()
+      if (fromMs != null && t < fromMs) return false
+      if (toMs != null && t > toMs) return false
+      return true
+    })
+  }, [financeBaseOrders, financeDateFrom, financeDateTo])
+
+  const revenue = financeOrders.reduce((sum, o) => sum + o.total, 0)
+  const transactionsCount = financeOrders.length
   const avgTicket = transactionsCount > 0 ? Math.round(revenue / transactionsCount) : 0
 
-  const bestSelling30 = useMemo(() => {
-    const t30 = Date.now() - 30 * 24 * 60 * 60 * 1000
+  const bestSelling7 = useMemo(() => {
     const map = new Map()
-    orders
-      .filter((o) => o.paymentStatus === 'paid' && new Date(o.createdAt).getTime() >= t30)
-      .forEach((o) => o.items.forEach((it) => map.set(it.name, (map.get(it.name) || 0) + it.qty)))
+    financeOrders.forEach((o) => o.items.forEach((it) => map.set(it.name, (map.get(it.name) || 0) + it.qty)))
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, 10)
-  }, [orders])
+  }, [financeOrders])
 
-  const todayTransactions = orders.filter((o) => o.paymentStatus === 'paid' && inRange(o.createdAt, 'today'))
-  const todayRevenue = todayTransactions.reduce((sum, o) => sum + o.total, 0)
+  const todayStart = useMemo(() => {
+    const d = new Date()
+    d.setHours(0, 0, 0, 0)
+    return d.getTime()
+  }, [])
+  const todayRevenue = orders
+    .filter((o) => o.paymentStatus === 'paid' && new Date(o.createdAt).getTime() >= todayStart)
+    .reduce((sum, o) => sum + o.total, 0)
 
   const analyticsDaily = useMemo(() => {
-    const days = analyticsRange === '30d' ? 30 : 7
+    const days = 7
     const bucket = Array.from({ length: days }, (_, idx) => {
       const d = new Date()
       d.setHours(0, 0, 0, 0)
-      d.setDate(d.getDate() - (days - idx))
-      const key = d.toISOString().slice(0, 10)
+      d.setDate(d.getDate() - idx)
+      const key = toLocalDayKey(d)
       return {
         key,
         label: d.toLocaleDateString(locale === 'id' ? 'id-ID' : 'en-US', { day: '2-digit', month: '2-digit' }),
@@ -192,39 +233,61 @@ export function MerchantPage({ locale = 'id', setLocale }) {
       }
     })
     const byKey = new Map(bucket.map((b) => [b.key, b]))
-    orders
-      .filter((o) => o.paymentStatus === 'paid')
-      .forEach((o) => {
-        const dayKey = new Date(o.createdAt).toISOString().slice(0, 10)
-        const b = byKey.get(dayKey)
-        if (!b) return
-        b.revenue += o.total
-        b.tx += 1
-      })
+    financeOrders.forEach((o) => {
+      const dayKey = toLocalDayKey(o.createdAt)
+      const b = byKey.get(dayKey)
+      if (!b) return
+      b.revenue += o.total
+      b.tx += 1
+    })
     return bucket
-  }, [orders, analyticsRange, locale])
+  }, [financeOrders, locale])
 
-  const maxAnalyticsRevenue = Math.max(...analyticsDaily.map((d) => d.revenue), 1)
-  const maxAnalyticsTx = Math.max(...analyticsDaily.map((d) => d.tx), 1)
+  const revenueSeries = analyticsDaily.map((d) => d.revenue)
+  const txSeries = analyticsDaily.map((d) => d.tx)
+  const toVisibleBarHeight = (value, series) => {
+    if (value <= 0) return 8
+    const nonZero = series.filter((v) => v > 0)
+    if (nonZero.length <= 1) return 70
+    const min = Math.min(...nonZero)
+    const max = Math.max(...nonZero)
+    if (max === min) return 70
+    const normalized = (value - min) / (max - min)
+    return Math.round(30 + normalized * 70)
+  }
+  const filteredFinanceOrders = useMemo(() => {
+    if (!selectedAnalyticsDay) return financeOrders
+    return financeOrders.filter((o) => toLocalDayKey(o.createdAt) === selectedAnalyticsDay)
+  }, [financeOrders, selectedAnalyticsDay])
+  const selectedDayLabel = useMemo(
+    () => analyticsDaily.find((d) => d.key === selectedAnalyticsDay)?.label || null,
+    [analyticsDaily, selectedAnalyticsDay]
+  )
   const perPage = 5
-  const totalTxPages = Math.max(1, Math.ceil(paidTransactions.length / perPage))
-  const pagedTransactions = paidTransactions.slice((txPage - 1) * perPage, txPage * perPage)
-
-  useEffect(() => {
-    setTxPage(1)
-  }, [financeFilter])
+  const totalTxPages = Math.max(1, Math.ceil(filteredFinanceOrders.length / perPage))
+  const pagedTransactions = filteredFinanceOrders.slice((txPage - 1) * perPage, txPage * perPage)
 
   useEffect(() => {
     if (txPage > totalTxPages) setTxPage(totalTxPages)
   }, [txPage, totalTxPages])
+  useEffect(() => {
+    setTxPage(1)
+  }, [selectedAnalyticsDay])
+  useEffect(() => {
+    if (selectedAnalyticsDay && !analyticsDaily.some((d) => d.key === selectedAnalyticsDay)) {
+      setSelectedAnalyticsDay(null)
+    }
+  }, [selectedAnalyticsDay, analyticsDaily])
 
   const previewTargetMenus = useMemo(() => {
     if (promoForm.targetType === 'all') return menu
-    return menu.filter((m) => m.id === promoForm.targetMenuId)
-  }, [menu, promoForm.targetType, promoForm.targetMenuId])
+    if (promoForm.targetType === 'single') return menu.filter((m) => m.id === promoForm.targetMenuId)
+    const selected = new Set(promoForm.targetMenuIds || [])
+    return menu.filter((m) => selected.has(m.id))
+  }, [menu, promoForm.targetType, promoForm.targetMenuId, promoForm.targetMenuIds])
 
   const exportTransactionsCsv = () => {
-    const rows = paidTransactions.map((o) => [
+    const rows = financeOrders.map((o) => [
       o.receiptId || o.id,
       new Date(o.createdAt).toLocaleString('id-ID'),
       o.paymentStatus || '',
@@ -239,7 +302,7 @@ export function MerchantPage({ locale = 'id', setLocale }) {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `transactions-${financeFilter}.csv`
+    link.download = 'transactions-7d.csv'
     link.click()
     URL.revokeObjectURL(url)
     showToast('CSV exported')
@@ -332,14 +395,33 @@ export function MerchantPage({ locale = 'id', setLocale }) {
     return as <= be && bs <= ae
   }
 
-  const overlapTarget = (aType, aMenu, bType, bMenu) => {
+  const overlapTarget = (aType, aMenu, aMenus, bType, bMenu, bMenus) => {
     if (aType === 'all' || bType === 'all') return true
-    return aMenu && bMenu && aMenu === bMenu
+    const aIds = aType === 'single'
+      ? [aMenu].filter(Boolean)
+      : Array.isArray(aMenus) ? aMenus : []
+    const bIds = bType === 'single'
+      ? [bMenu].filter(Boolean)
+      : Array.isArray(bMenus) ? bMenus : []
+    return aIds.some((id) => bIds.includes(id))
   }
 
   const overlapDay = (aDay = 'all', bDay = 'all') => {
     if (aDay === 'all' || bDay === 'all') return true
     return aDay === bDay
+  }
+  const resolvePromoTimeRange = (form) => {
+    const preset = PROMO_TIME_PRESETS[form.timePreset]
+    if (!preset || form.timePreset === 'custom') {
+      return {
+        startTime: form.startTime || undefined,
+        endTime: form.endTime || undefined,
+      }
+    }
+    return {
+      startTime: preset.start || undefined,
+      endTime: preset.end || undefined,
+    }
   }
 
   const merchantSidebar = (
@@ -465,8 +547,14 @@ export function MerchantPage({ locale = 'id', setLocale }) {
       )}
 
       {tab === 'menu' && (
-        <div className="menu-section">
-          <form className="menu-form" onSubmit={handleAdd}>
+        <div className="px-0 pb-8 md:px-6">
+          <form
+            className="mb-6 grid gap-3 rounded-2xl border border-white/10 bg-white/5 p-4
+              md:grid-cols-2
+              [&_input]:min-w-0 [&_input]:rounded-xl [&_input]:border [&_input]:border-white/10 [&_input]:bg-black/30 [&_input]:px-4 [&_input]:py-2.5 [&_input]:text-white
+              [&_select]:min-w-0 [&_select]:rounded-xl [&_select]:border [&_select]:border-white/10 [&_select]:bg-black/30 [&_select]:px-4 [&_select]:py-2.5 [&_select]:text-white"
+            onSubmit={handleAdd}
+          >
             <input
               type="text"
               placeholder="Nama menu"
@@ -507,19 +595,31 @@ export function MerchantPage({ locale = 'id', setLocale }) {
               placeholder="URL Gambar"
               value={form.image}
               onChange={(e) => setForm((f) => ({ ...f, image: e.target.value }))}
-              className="menu-form-full"
+              className="md:col-span-2"
             />
-            <div className="menu-form-actions">
-              <button type="submit">{editing ? 'Simpan' : 'Tambah'}</button>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => readImageAsDataUrl(e.target.files?.[0], (image) => setForm((f) => ({ ...f, image })))}
+              className="md:col-span-2"
+            />
+            <span className="text-sm text-slate-400">Recommended menu image: 1200x900 (4:3), under 500KB.</span>
+            <div className="flex flex-wrap gap-2">
+              <button type="submit" className="rounded-xl bg-amber-400 px-4 py-2 text-white">
+                {editing ? 'Simpan' : 'Tambah'}
+              </button>
               {editing && (
-                <button type="button" onClick={resetForm}>{t.cancel}</button>
+                <button type="button" className="rounded-xl border border-white/10 px-4 py-2 text-slate-300" onClick={resetForm}>
+                  {t.cancel}
+                </button>
               )}
             </div>
           </form>
 
-          <div className="menu-filter">
-            <label>Filter: </label>
+          <div className="mb-4 flex items-center gap-2">
+            <label className="text-sm text-slate-400">Filter: </label>
             <select
+              className="rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-white"
               value={menuFilter}
               onChange={(e) => setMenuFilter(e.target.value)}
             >
@@ -530,22 +630,22 @@ export function MerchantPage({ locale = 'id', setLocale }) {
             </select>
           </div>
 
-          <div className="menu-list">
+          <div className="flex flex-col gap-2">
             {filteredMenu.map((item) => (
-              <div key={item.id} className="menu-list-item">
+              <div key={item.id} className="flex items-center gap-4 rounded-xl border border-white/10 bg-white/5 p-4">
                 {item.image && (
-                  <img src={item.image} alt="" className="menu-list-thumb" onError={(e) => { e.target.style.display = 'none' }} />
+                  <img src={item.image} alt="" className="h-14 w-14 rounded-lg object-cover" onError={(e) => { e.target.style.display = 'none' }} />
                 )}
-                <div className="menu-list-info">
+                <div className="min-w-0 flex-1">
                   <strong>{item.name}</strong>
-                  {item.description && <span className="menu-list-desc">{item.description}</span>}
-                  <span className="menu-list-meta">
+                  {item.description && <span className="block truncate text-xs text-slate-400">{item.description}</span>}
+                  <span className="text-sm text-slate-400">
                     {formatIDR(item.price)} · {item.cookMinutes} menit
                   </span>
                 </div>
-                <div className="menu-list-actions">
-                  <button type="button" onClick={() => startEdit(item)}>Edit</button>
-                  <button type="button" onClick={() => removeItem(item.id)}>Hapus</button>
+                <div className="flex gap-2">
+                  <button type="button" className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-slate-300" onClick={() => startEdit(item)}>Edit</button>
+                  <button type="button" className="rounded-lg border border-red-500/30 px-3 py-1.5 text-sm text-red-300" onClick={() => removeItem(item.id)}>Hapus</button>
                 </div>
               </div>
             ))}
@@ -554,18 +654,35 @@ export function MerchantPage({ locale = 'id', setLocale }) {
       )}
 
       {tab === 'promotions' && (
-        <div className="menu-section">
-          <form className="menu-form" onSubmit={(e) => {
+        <div className="px-0 pb-8 md:px-6">
+          <form
+            className="mb-6 grid gap-3 rounded-2xl border border-white/10 bg-white/5 p-4
+              md:grid-cols-2
+              [&_input]:min-w-0 [&_input]:rounded-xl [&_input]:border [&_input]:border-white/10 [&_input]:bg-black/30 [&_input]:px-4 [&_input]:py-2.5 [&_input]:text-white
+              [&_select]:min-w-0 [&_select]:rounded-xl [&_select]:border [&_select]:border-white/10 [&_select]:bg-black/30 [&_select]:px-4 [&_select]:py-2.5 [&_select]:text-white"
+            onSubmit={(e) => {
             e.preventDefault()
             if (!promoForm.title || !promoForm.value) return
+            const { startTime, endTime } = resolvePromoTimeRange(promoForm)
             if (promoForm.targetType === 'single' && !promoForm.targetMenuId) {
               setPromoError('Pilih menu target untuk promo single item.')
               return
             }
+            if (promoForm.targetType === 'multiple' && (!promoForm.targetMenuIds || promoForm.targetMenuIds.length === 0)) {
+              setPromoError('Pilih minimal satu menu untuk promo multiple.')
+              return
+            }
             const conflict = promotions.some((p) => {
               if (!p.active) return false
-              return overlapTarget(p.targetType || 'all', p.targetMenuId, promoForm.targetType, promoForm.targetMenuId)
-                && overlapTime(p.startTime, p.endTime, promoForm.startTime, promoForm.endTime)
+              return overlapTarget(
+                p.targetType || 'all',
+                p.targetMenuId,
+                p.targetMenuIds,
+                promoForm.targetType,
+                promoForm.targetMenuId,
+                promoForm.targetMenuIds
+              )
+                && overlapTime(p.startTime, p.endTime, startTime, endTime)
                 && overlapDay(p.appliesOn || 'all', promoForm.appliesOn)
             })
             if (conflict) {
@@ -578,11 +695,13 @@ export function MerchantPage({ locale = 'id', setLocale }) {
               description: promoForm.description,
               type: promoForm.type,
               value: Number(promoForm.value),
-              startTime: promoForm.startTime || undefined,
-              endTime: promoForm.endTime || undefined,
+              startTime,
+              endTime,
               appliesOn: promoForm.appliesOn,
               targetType: promoForm.targetType,
               targetMenuId: promoForm.targetType === 'single' ? promoForm.targetMenuId : undefined,
+              targetMenuIds: promoForm.targetType === 'multiple' ? promoForm.targetMenuIds : undefined,
+              image: promoForm.image || undefined,
               active: true,
             })
             showToast('Promotion created')
@@ -591,22 +710,38 @@ export function MerchantPage({ locale = 'id', setLocale }) {
               description: '',
               type: 'percent',
               value: '',
+              timePreset: 'allDay',
               startTime: '',
               endTime: '',
               appliesOn: 'all',
               targetType: 'all',
               targetMenuId: '',
+              targetMenuIds: [],
+              image: '',
             })
-          }}>
+          }}
+          >
             <input type="text" placeholder="Judul promo" value={promoForm.title} onChange={(e) => setPromoForm((p) => ({ ...p, title: e.target.value }))} />
             <input type="text" placeholder="Deskripsi promo" value={promoForm.description} onChange={(e) => setPromoForm((p) => ({ ...p, description: e.target.value }))} />
+            <input type="url" placeholder="URL gambar banner promo (opsional)" value={promoForm.image} onChange={(e) => setPromoForm((p) => ({ ...p, image: e.target.value }))} />
+            <input type="file" accept="image/*" onChange={(e) => readImageAsDataUrl(e.target.files?.[0], (image) => setPromoForm((p) => ({ ...p, image })))} />
+            <span className="text-sm text-slate-400">Recommended promo image: 1200x600 (2:1), under 500KB.</span>
             <select value={promoForm.type} onChange={(e) => setPromoForm((p) => ({ ...p, type: e.target.value }))}>
               <option value="percent">Percent</option>
               <option value="fixed">Fixed</option>
             </select>
             <input type="number" placeholder="Nilai promo" value={promoForm.value} onChange={(e) => setPromoForm((p) => ({ ...p, value: e.target.value }))} />
-            <input type="time" value={promoForm.startTime} onChange={(e) => setPromoForm((p) => ({ ...p, startTime: e.target.value }))} />
-            <input type="time" value={promoForm.endTime} onChange={(e) => setPromoForm((p) => ({ ...p, endTime: e.target.value }))} />
+            <select value={promoForm.timePreset} onChange={(e) => setPromoForm((p) => ({ ...p, timePreset: e.target.value }))}>
+              {Object.entries(PROMO_TIME_PRESETS).map(([key, cfg]) => (
+                <option key={key} value={key}>{cfg.label}</option>
+              ))}
+            </select>
+            {promoForm.timePreset === 'custom' && (
+              <>
+                <input type="time" value={promoForm.startTime} onChange={(e) => setPromoForm((p) => ({ ...p, startTime: e.target.value }))} />
+                <input type="time" value={promoForm.endTime} onChange={(e) => setPromoForm((p) => ({ ...p, endTime: e.target.value }))} />
+              </>
+            )}
             <select value={promoForm.appliesOn} onChange={(e) => setPromoForm((p) => ({ ...p, appliesOn: e.target.value }))}>
               <option value="all">Setiap Hari</option>
               <option value="weekday">Weekday</option>
@@ -615,6 +750,7 @@ export function MerchantPage({ locale = 'id', setLocale }) {
             <select value={promoForm.targetType} onChange={(e) => setPromoForm((p) => ({ ...p, targetType: e.target.value }))}>
               <option value="all">Semua Menu</option>
               <option value="single">Satu Menu</option>
+              <option value="multiple">Multiple Menu</option>
             </select>
             {promoForm.targetType === 'single' && (
               <select value={promoForm.targetMenuId} onChange={(e) => setPromoForm((p) => ({ ...p, targetMenuId: e.target.value }))}>
@@ -624,37 +760,53 @@ export function MerchantPage({ locale = 'id', setLocale }) {
                 ))}
               </select>
             )}
-            <button type="submit">Tambah Promo</button>
+            {promoForm.targetType === 'multiple' && (
+              <select
+                multiple
+                className="md:col-span-2"
+                value={promoForm.targetMenuIds}
+                onChange={(e) => setPromoForm((p) => ({ ...p, targetMenuIds: Array.from(e.target.selectedOptions).map((o) => o.value) }))}
+              >
+                {menu.map((m) => (
+                  <option key={m.id} value={m.id}>{m.name}</option>
+                ))}
+              </select>
+            )}
+            <button type="submit" className="rounded-xl bg-amber-400 px-4 py-2 text-white">Tambah Promo</button>
           </form>
-          <div className="promo-preview">
-            <p className="queue-summary-label">Preview affected menu:</p>
-            <div className="promo-preview-list">
+          <div className="mb-3">
+            <p className="text-sm text-slate-400">Preview affected menu:</p>
+            <div className="mt-1.5 flex flex-wrap gap-2">
               {previewTargetMenus.slice(0, 5).map((m) => (
-                <span key={m.id} className="promo-preview-chip">{m.name}</span>
+                <span key={m.id} className="rounded-full border border-amber-300/35 bg-amber-300/15 px-2 py-1 text-xs">{m.name}</span>
               ))}
-              {previewTargetMenus.length === 0 && <span className="promo-preview-chip">No menu selected</span>}
-              {previewTargetMenus.length > 5 && <span className="promo-preview-chip">+{previewTargetMenus.length - 5} more</span>}
+              {previewTargetMenus.length === 0 && <span className="rounded-full border border-amber-300/35 bg-amber-300/15 px-2 py-1 text-xs">No menu selected</span>}
+              {previewTargetMenus.length > 5 && <span className="rounded-full border border-amber-300/35 bg-amber-300/15 px-2 py-1 text-xs">+{previewTargetMenus.length - 5} more</span>}
             </div>
           </div>
-          {promoError && <p className="form-error">{promoError}</p>}
-          <div className="menu-list">
+          {promoError && <p className="mb-3 text-sm text-red-300">{promoError}</p>}
+          <div className="flex flex-col gap-2">
             {promotions.map((p) => (
-              <div key={p.id} className="menu-list-item">
-                <div className="menu-list-info">
+              <div key={p.id} className="flex items-center gap-4 rounded-xl border border-white/10 bg-white/5 p-4">
+                <div className="min-w-0 flex-1">
                   <strong>{p.title}</strong>
-                  <span className="menu-list-desc">{p.description}</span>
-                  <span className="menu-list-meta">
+                  <span className="block truncate text-xs text-slate-400">{p.description}</span>
+                  <span className="text-sm text-slate-400">
                     {p.type === 'percent' ? `${p.value}%` : formatIDR(p.value)} · {p.active ? 'Active' : 'Inactive'}
                     {p.startTime && p.endTime ? ` · ${p.startTime}-${p.endTime}` : ''}
                     {p.appliesOn ? ` · ${p.appliesOn}` : ''}
-                    {p.targetType === 'single' ? ` · Menu: ${(menu.find((m) => m.id === p.targetMenuId)?.name) || '-'}` : ' · Menu: all'}
+                    {p.targetType === 'single'
+                      ? ` · Menu: ${(menu.find((m) => m.id === p.targetMenuId)?.name) || '-'}`
+                      : p.targetType === 'multiple'
+                        ? ` · Menu: ${Array.isArray(p.targetMenuIds) ? p.targetMenuIds.length : 0} selected`
+                        : ' · Menu: all'}
                   </span>
                 </div>
-                <div className="menu-list-actions">
-                  <button onClick={() => { togglePromotion(p.id); showToast(p.active ? 'Promotion disabled' : 'Promotion enabled') }}>
+                <div className="flex gap-2">
+                  <button className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-slate-300" onClick={() => { togglePromotion(p.id); showToast(p.active ? 'Promotion disabled' : 'Promotion enabled') }}>
                     {p.active ? 'Disable' : 'Enable'}
                   </button>
-                  <button onClick={() => { removePromotion(p.id); showToast('Promotion deleted') }}>Hapus</button>
+                  <button className="rounded-lg border border-red-500/30 px-3 py-1.5 text-sm text-red-300" onClick={() => { removePromotion(p.id); showToast('Promotion deleted') }}>Hapus</button>
                 </div>
               </div>
             ))}
@@ -663,61 +815,61 @@ export function MerchantPage({ locale = 'id', setLocale }) {
       )}
 
       {tab === 'finance' && (
-        <div className="menu-section">
-          <div className="finance-tabs">
+        <div className="px-0 pb-8 md:px-6">
+          <div className="mb-3 flex gap-2">
             <button
               type="button"
-              className={`merchant-tab ${financeTab === 'transactions' ? 'active' : ''}`}
+              className={`rounded-xl border px-3 py-2 text-sm transition ${
+                financeTab === 'transactions'
+                  ? 'border-amber-300/45 bg-amber-300/20 text-amber-300'
+                  : 'border-white/10 bg-transparent text-slate-400 hover:bg-white/10 hover:text-white'
+              }`}
               onClick={() => setFinanceTab('transactions')}
             >
               Transactions
             </button>
             <button
               type="button"
-              className={`merchant-tab ${financeTab === 'bestSelling' ? 'active' : ''}`}
+              className={`rounded-xl border px-3 py-2 text-sm transition ${
+                financeTab === 'bestSelling'
+                  ? 'border-amber-300/45 bg-amber-300/20 text-amber-300'
+                  : 'border-white/10 bg-transparent text-slate-400 hover:bg-white/10 hover:text-white'
+              }`}
               onClick={() => setFinanceTab('bestSelling')}
             >
               Best Selling
             </button>
           </div>
-          <div className="menu-filter">
-            <label>Filter:</label>
-            <select value={financeFilter} onChange={(e) => setFinanceFilter(e.target.value)}>
-              <option value="today">Today</option>
-              <option value="yesterday">Yesterday</option>
-              <option value="thisWeek">This Week</option>
-              <option value="thisMonth">This Month</option>
-              <option value="lastMonth">Last Month</option>
-            </select>
-            <button type="button" className="status-btn active" onClick={exportTransactionsCsv}>
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <label className="text-sm text-slate-400">Range: Last 7 Days</label>
+            <input
+              className="rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm text-white"
+              type="date"
+              value={financeDateFrom}
+              onChange={(e) => setFinanceDateFrom(e.target.value)}
+            />
+            <input
+              className="rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm text-white"
+              type="date"
+              value={financeDateTo}
+              onChange={(e) => setFinanceDateTo(e.target.value)}
+            />
+            <button type="button" className="rounded-xl bg-amber-400 px-4 py-2 text-sm text-white" onClick={exportTransactionsCsv}>
               Export CSV
             </button>
           </div>
           {financeTab === 'transactions' && (
             <>
-              <div className="analytics-panel">
-                <div className="analytics-head">
-                  <h3 className="sidebar-label">Analytics (past days, excluding today)</h3>
-                  <div className="finance-tabs">
-                    <button
-                      type="button"
-                      className={`merchant-tab ${analyticsRange === '7d' ? 'active' : ''}`}
-                      onClick={() => setAnalyticsRange('7d')}
-                    >
-                      7 Days
-                    </button>
-                    <button
-                      type="button"
-                      className={`merchant-tab ${analyticsRange === '30d' ? 'active' : ''}`}
-                      onClick={() => setAnalyticsRange('30d')}
-                    >
-                      30 Days
-                    </button>
-                  </div>
+              <div className="mb-4 rounded-xl border border-white/10 bg-white/5 p-3">
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Analytics (last 7 days)</h3>
                 </div>
-                <div className="analytics-grid">
-                  <section className="chart-card">
-                    <h4>Earnings</h4>
+                {isUsingMockFinanceData && (
+                  <p className="mb-2 text-sm text-slate-400">No real paid transactions in the last 7 days. Showing mock data demo.</p>
+                )}
+                <div className="grid gap-3 md:grid-cols-2">
+                  <section className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+                    <h4 className="mb-2 text-sm text-slate-400">Earnings</h4>
                     <div className="bar-chart">
                       {analyticsDaily.map((d) => (
                         <button
@@ -728,16 +880,16 @@ export function MerchantPage({ locale = 'id', setLocale }) {
                         >
                           <div
                             className="bar revenue"
-                            style={{ height: `${Math.max(6, Math.round((d.revenue / maxAnalyticsRevenue) * 100))}%` }}
-                            title={`${d.label}: ${formatIDR(d.revenue)}`}
+                            style={{ height: `${toVisibleBarHeight(d.revenue, revenueSeries)}%` }}
+                            title={`${d.label}: ${formatIDR(d.revenue)} (earnings)`}
                           />
                           <span>{d.label}</span>
                         </button>
                       ))}
                     </div>
                   </section>
-                  <section className="chart-card">
-                    <h4>Transactions</h4>
+                  <section className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+                    <h4 className="mb-2 text-sm text-slate-400">Transactions</h4>
                     <div className="bar-chart">
                       {analyticsDaily.map((d) => (
                         <button
@@ -748,8 +900,8 @@ export function MerchantPage({ locale = 'id', setLocale }) {
                         >
                           <div
                             className="bar tx"
-                            style={{ height: `${Math.max(6, Math.round((d.tx / maxAnalyticsTx) * 100))}%` }}
-                            title={`${d.label}: ${d.tx} tx`}
+                            style={{ height: `${toVisibleBarHeight(d.tx, txSeries)}%` }}
+                            title={`${d.label}: ${d.tx} transaksi`}
                           />
                           <span>{d.label}</span>
                         </button>
@@ -758,77 +910,101 @@ export function MerchantPage({ locale = 'id', setLocale }) {
                   </section>
                 </div>
               </div>
-              <div className="kpi-strip">
-                <div className="kpi-card">
-                  <span className="queue-summary-label">Today Revenue</span>
+              <div className="mb-3 grid gap-3 md:grid-cols-3">
+                <div className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/5 p-3">
+                  <span className="text-sm text-slate-400">Today Revenue</span>
                   <strong>{formatIDR(todayRevenue)}</strong>
                 </div>
-                <div className="kpi-card">
-                  <span className="queue-summary-label">Filtered Orders</span>
+                <div className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/5 p-3">
+                  <span className="text-sm text-slate-400">Filtered Orders</span>
                   <strong>{transactionsCount}</strong>
                 </div>
-                <div className="kpi-card">
-                  <span className="queue-summary-label">Filtered Avg Ticket</span>
+                <div className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/5 p-3">
+                  <span className="text-sm text-slate-400">Filtered Avg Ticket</span>
                   <strong>{formatIDR(avgTicket)}</strong>
                 </div>
               </div>
-              <div className="queue-summary">
-                <span className="queue-summary-label">
-                  {financeFilter === 'today' ? 'Today Revenue' : 'Revenue'}
-                </span>
+              <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+                <span className="text-sm text-slate-400">Revenue (Last 7 Days)</span>
                 <strong>{formatIDR(revenue)}</strong>
+                {selectedDayLabel && (
+                  <>
+                    <span className="text-sm text-slate-400">| Filtered day: {selectedDayLabel}</span>
+                    <button
+                      type="button"
+                      className="rounded-lg border border-white/10 px-3 py-1 text-sm text-slate-300"
+                      onClick={() => setSelectedAnalyticsDay(null)}
+                    >
+                      Clear
+                    </button>
+                  </>
+                )}
               </div>
-              <div className="menu-list">
+              <div className="flex flex-col gap-2">
                 {pagedTransactions.map((o) => (
                   <div
                     key={o.id}
-                    className={`menu-list-item ${selectedAnalyticsDay === new Date(o.createdAt).toISOString().slice(0, 10) ? 'menu-list-item-highlight' : ''}`}
+                    className={`flex items-center gap-4 rounded-xl border bg-white/5 p-4 ${
+                      selectedAnalyticsDay === toLocalDayKey(o.createdAt)
+                        ? 'border-green-400/45 shadow-[inset_0_0_0_1px_rgba(34,197,94,0.25)]'
+                        : 'border-white/10'
+                    }`}
                   >
-                    <div className="menu-list-info">
+                    <div className="min-w-0 flex-1">
                       <strong>{o.receiptId || o.id}</strong>
-                      <span className="menu-list-meta">{new Date(o.createdAt).toLocaleString('id-ID')}</span>
-                      <span className="menu-list-desc">
+                      <span className="block text-sm text-slate-400">{new Date(o.createdAt).toLocaleString('id-ID')}</span>
+                      <span className="block truncate text-xs text-slate-400">
                         {o.items.map((it) => `${it.name} x${it.qty}`).join(', ')}
                       </span>
                     </div>
-                    <div className="menu-list-actions">
+                    <div className="flex gap-2">
                       <strong>{formatIDR(o.total)}</strong>
-                      <button type="button" onClick={() => setSelectedReceipt(o)}>Detail</button>
+                      <button
+                        type="button"
+                        className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-slate-300"
+                        onClick={() => setSelectedReceipt(o)}
+                      >
+                        Detail
+                      </button>
                     </div>
                   </div>
                 ))}
+                {pagedTransactions.length === 0 && (
+                  <div className="flex items-center gap-4 rounded-xl border border-white/10 bg-white/5 p-4">
+                    <div className="min-w-0 flex-1">
+                      <strong>No transactions for selected day</strong>
+                    </div>
+                  </div>
+                )}
               </div>
-              <div className="pagination-bar">
-                <button type="button" className="status-btn" disabled={txPage <= 1} onClick={() => setTxPage((p) => Math.max(1, p - 1))}>
+              <div className="mt-3 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-slate-300 disabled:opacity-40"
+                  disabled={txPage <= 1}
+                  onClick={() => setTxPage((p) => Math.max(1, p - 1))}
+                >
                   Prev
                 </button>
-                <span className="queue-summary-label">Page {txPage} / {totalTxPages}</span>
-                <button type="button" className="status-btn" disabled={txPage >= totalTxPages} onClick={() => setTxPage((p) => Math.min(totalTxPages, p + 1))}>
+                <span className="text-sm text-slate-400">Page {txPage} / {totalTxPages}</span>
+                <button
+                  type="button"
+                  className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-slate-300 disabled:opacity-40"
+                  disabled={txPage >= totalTxPages}
+                  onClick={() => setTxPage((p) => Math.min(totalTxPages, p + 1))}
+                >
                   Next
                 </button>
               </div>
-              {financeFilter === 'today' && (
-                <div className="menu-list">
-                  {todayTransactions.map((o) => (
-                    <div key={`today-${o.id}`} className="menu-list-item">
-                      <div className="menu-list-info">
-                        <strong>Receipt {o.receiptId || o.id}</strong>
-                        <span className="menu-list-desc">{o.items.map((it) => `${it.name} x${it.qty}`).join(', ')}</span>
-                      </div>
-                      <strong>{formatIDR(o.total)}</strong>
-                    </div>
-                  ))}
-                </div>
-              )}
             </>
           )}
           {financeTab === 'bestSelling' && (
             <>
-              <h3 className="sidebar-label">Best Selling 30 Hari</h3>
-              <div className="menu-list">
-                {bestSelling30.map(([name, qty]) => (
-                  <div key={name} className="menu-list-item">
-                    <span>{name}</span>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Best Selling 7 Hari</h3>
+              <div className="flex flex-col gap-2">
+                {bestSelling7.map(([name, qty], idx) => (
+                  <div key={name} className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-4">
+                    <span>#{idx + 1} {name}</span>
                     <strong>{qty} terjual</strong>
                   </div>
                 ))}
@@ -838,46 +1014,52 @@ export function MerchantPage({ locale = 'id', setLocale }) {
         </div>
       )}
       {tab === 'settings' && (
-        <div className="menu-section settings-panel">
-          <div className="queue-summary">
-            <span className="queue-summary-label">Supabase:</span>
+        <div className="grid gap-3 px-0 pb-8 md:px-6">
+          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+            <span className="text-sm text-slate-400">Supabase:</span>
             <strong>{isSupabaseEnabled ? t.supabaseOn : t.supabaseOff}</strong>
           </div>
-          <div className="settings-row">
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              className="status-btn active"
+              className="rounded-xl bg-amber-400 px-4 py-2 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50"
               disabled={isMigrating || !isSupabaseEnabled}
               onClick={handleMigrateLocalToSupabase}
             >
               {isMigrating ? t.migrating : t.migrate}
             </button>
           </div>
-          <div className="settings-row">
-            <Link to="/changelog" className="status-btn">
+          <div className="flex items-center gap-2">
+            <Link to="/changelog" className="rounded-xl border border-white/10 px-4 py-2 text-sm text-slate-300">
               {t.openChangelog} {CHANGELOG_VERSION}
             </Link>
           </div>
         </div>
       )}
       {selectedReceipt && (
-        <div className="modal-overlay" onClick={() => setSelectedReceipt(null)}>
-          <div className="receipt-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="receipt-head">
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60" onClick={() => setSelectedReceipt(null)}>
+          <div className="w-[min(520px,92vw)] rounded-2xl border border-white/10 bg-[#151d28] p-4" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-2 flex items-center justify-between">
               <h3>Mini Receipt</h3>
-              <button type="button" className="status-btn" onClick={() => setSelectedReceipt(null)}>Tutup</button>
+              <button
+                type="button"
+                className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-slate-300"
+                onClick={() => setSelectedReceipt(null)}
+              >
+                Tutup
+              </button>
             </div>
-            <p className="menu-list-meta">Receipt: {selectedReceipt.receiptId || selectedReceipt.id}</p>
-            <p className="menu-list-meta">{new Date(selectedReceipt.createdAt).toLocaleString('id-ID')}</p>
-            <ul className="receipt-items">
+            <p className="text-sm text-slate-400">Receipt: {selectedReceipt.receiptId || selectedReceipt.id}</p>
+            <p className="text-sm text-slate-400">{new Date(selectedReceipt.createdAt).toLocaleString('id-ID')}</p>
+            <ul className="mt-3 border-y border-dashed border-white/10 py-3">
               {selectedReceipt.items.map((it) => (
-                <li key={`${selectedReceipt.id}-${it.id}`}>
+                <li key={`${selectedReceipt.id}-${it.id}`} className="flex justify-between gap-4 py-1">
                   <span>{it.name} x{it.qty}</span>
                   <strong>{formatIDR(it.price * it.qty)}</strong>
                 </li>
               ))}
             </ul>
-            <div className="receipt-total">
+            <div className="mt-3 flex justify-between">
               <span>Total</span>
               <strong>{formatIDR(selectedReceipt.total)}</strong>
             </div>
@@ -885,7 +1067,11 @@ export function MerchantPage({ locale = 'id', setLocale }) {
         </div>
       )}
       {toast && (
-        <div className={`toast toast-${toast.type}`}>
+        <div className={`fixed right-5 bottom-5 z-[60] rounded-xl border px-3 py-2 text-white shadow-[0_8px_24px_rgba(0,0,0,0.28)] ${
+          toast.type === 'success'
+            ? 'border-green-400/45 bg-[#111827]'
+            : 'border-white/15 bg-[#111827]'
+        }`}>
           {toast.message}
         </div>
       )}

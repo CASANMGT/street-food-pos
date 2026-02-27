@@ -18,6 +18,7 @@ export function BuyerPage({ locale = 'id', setLocale }) {
       menu: 'Menu',
       booking: 'Booking Saya',
       category: 'Kategori',
+      allMenu: 'Semua Menu',
       food: 'Makanan',
       snacks: 'Camilan',
       drinks: 'Minuman',
@@ -32,7 +33,9 @@ export function BuyerPage({ locale = 'id', setLocale }) {
       enter: 'Masuk',
       cancel: 'Batal',
       search: 'Cari menu...',
+      add: 'Tambah',
       sold: 'terjual / 30 hari',
+      bestSeller: 'Best Seller',
       activePromo: 'Promo aktif',
       noBooking: 'Belum ada booking.',
       paid: 'Paid',
@@ -67,6 +70,7 @@ export function BuyerPage({ locale = 'id', setLocale }) {
       menu: 'Menu',
       booking: 'My Booking',
       category: 'Category',
+      allMenu: 'All Menu',
       food: 'Food',
       snacks: 'Snacks',
       drinks: 'Drinks',
@@ -81,7 +85,9 @@ export function BuyerPage({ locale = 'id', setLocale }) {
       enter: 'Enter',
       cancel: 'Cancel',
       search: 'Search menu...',
+      add: 'Add',
       sold: 'sold / 30 days',
+      bestSeller: 'Best Seller',
       activePromo: 'Active promo',
       noBooking: 'No booking yet.',
       paid: 'Paid',
@@ -116,13 +122,14 @@ export function BuyerPage({ locale = 'id', setLocale }) {
   const { orders, addOrder, updateOrderPaymentStatus, updateOrderStatus } = useOrders()
   const { promotions } = usePromotions()
   const [buyerTab, setBuyerTab] = useState('menu')
-  const [category, setCategory] = useState('food')
+  const [category, setCategory] = useState('all')
   const [bookingFilter, setBookingFilter] = useState('progress')
   const [search, setSearch] = useState('')
   const [cart, setCart] = useState([])
   const [checkoutDraft, setCheckoutDraft] = useState(null)
   const [checkoutOrder, setCheckoutOrder] = useState(null)
   const [now, setNow] = useState(Date.now())
+  const [promoIndex, setPromoIndex] = useState(0)
   const [showMerchantGate, setShowMerchantGate] = useState(false)
   const [merchantPin, setMerchantPin] = useState('')
   const [pinError, setPinError] = useState('')
@@ -140,25 +147,31 @@ export function BuyerPage({ locale = 'id', setLocale }) {
         <span className="sidebar-label">{t.buyer}</span>
         <button
           type="button"
-          className={`sidebar-link ${buyerTab === 'menu' ? 'active' : ''}`}
-          onClick={() => setBuyerTab('menu')}
-        >
-          {t.menu}
-        </button>
-        <button
-          type="button"
           className={`sidebar-link ${buyerTab === 'booking' ? 'active' : ''}`}
           onClick={() => setBuyerTab('booking')}
         >
           {t.booking}
         </button>
         <span className="sidebar-label">{t.category}</span>
+        <button
+          type="button"
+          className={`sidebar-link ${buyerTab === 'menu' && category === 'all' ? 'active' : ''}`}
+          onClick={() => {
+            setCategory('all')
+            setBuyerTab('menu')
+          }}
+        >
+          {t.allMenu}
+        </button>
         {CATEGORIES.map((cat) => (
           <button
             key={cat.id}
             type="button"
             className={`sidebar-link ${buyerTab === 'menu' && category === cat.id ? 'active' : ''}`}
-            onClick={() => setCategory(cat.id)}
+            onClick={() => {
+              setCategory(cat.id)
+              setBuyerTab('menu')
+            }}
           >
             {t[cat.id] || cat.label}
           </button>
@@ -190,7 +203,18 @@ export function BuyerPage({ locale = 'id', setLocale }) {
     })
     return map
   }, [paidIn30Days])
-
+  const paidIn7Days = useMemo(() => {
+    const t7 = Date.now() - 7 * 24 * 60 * 60 * 1000
+    return orders.filter((o) => o.paymentStatus === 'paid' && new Date(o.createdAt).getTime() >= t7)
+  }, [orders])
+  const topSellerRankMap = useMemo(() => {
+    const map = new Map()
+    paidIn7Days.forEach((o) => {
+      o.items.forEach((it) => map.set(it.id, (map.get(it.id) || 0) + it.qty))
+    })
+    const top3 = Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, 3)
+    return new Map(top3.map(([id], idx) => [id, idx + 1]))
+  }, [paidIn7Days])
   const isInPromoTime = (promo) => {
     if (!promo.startTime || !promo.endTime) return true
     const nowDate = new Date()
@@ -211,25 +235,45 @@ export function BuyerPage({ locale = 'id', setLocale }) {
     if (dayType === 'weekend') return t.weekend
     return t.allDays
   }
+  const activePromotions = useMemo(
+    () => promotions.filter((p) => p.active && isInPromoTime(p) && isInPromoDay(p)),
+    [promotions]
+  )
+  useEffect(() => {
+    if (activePromotions.length <= 1) return
+    const timer = setInterval(() => {
+      setPromoIndex((cur) => (cur + 1) % activePromotions.length)
+    }, 3500)
+    return () => clearInterval(timer)
+  }, [activePromotions.length])
+  useEffect(() => {
+    if (promoIndex >= activePromotions.length) setPromoIndex(0)
+  }, [promoIndex, activePromotions.length])
 
   const filteredMenu = useMemo(() => {
     const keyword = search.trim().toLowerCase()
     return menu
-      .filter((m) => m.category === category)
+      .filter((m) => category === 'all' || m.category === category)
       .filter((m) => !keyword || m.name.toLowerCase().includes(keyword) || (m.description || '').toLowerCase().includes(keyword))
       .map((m) => {
         const promo = promotions.find((p) => {
           if (!p.active || !isInPromoTime(p) || !isInPromoDay(p)) return false
           if (p.targetType === 'all') return true
+          if (p.targetType === 'multiple') return Array.isArray(p.targetMenuIds) && p.targetMenuIds.includes(m.id)
           return p.targetMenuId === m.id
         })
         return {
           ...m,
           sold30: soldMap.get(m.id) || 0,
+          topSellerRank: topSellerRankMap.get(m.id) || null,
           promoLabel: promo ? (promo.type === 'percent' ? `${promo.value}%` : formatIDR(promo.value)) : null,
+          addLabel: t.add,
+          bestSellerLabel: t.bestSeller,
+          activePromoLabel: t.activePromo,
+          salesLabel: t.sold,
         }
       })
-  }, [menu, category, search, soldMap, promotions])
+  }, [menu, category, search, soldMap, promotions, topSellerRankMap, t.add, t.bestSeller, t.activePromo, t.sold])
 
   const myBookings = useMemo(() => {
     return orders.filter((o) => !o.isMock).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
@@ -285,6 +329,7 @@ export function BuyerPage({ locale = 'id', setLocale }) {
       const promo = promotions.find((p) => {
         if (!p.active || !isInPromoTime(p) || !isInPromoDay(p)) return false
         if (p.targetType === 'all') return true
+        if (p.targetType === 'multiple') return Array.isArray(p.targetMenuIds) && p.targetMenuIds.includes(item.id)
         return p.targetMenuId === item.id
       })
       const discountPerUnit = getDiscountPerUnit(item, promo)
@@ -426,8 +471,6 @@ export function BuyerPage({ locale = 'id', setLocale }) {
     )
   }
 
-  const activePromotions = promotions.filter((p) => p.active && isInPromoTime(p) && isInPromoDay(p))
-
   return (
     <AppLayout
       topBarTitle="Pilih Menu"
@@ -447,48 +490,76 @@ export function BuyerPage({ locale = 'id', setLocale }) {
         </>
       )}
     >
-      <div className="buyer-page-content">
+      <div className="relative pb-[220px] sm:pb-[200px]">
         {buyerTab === 'menu' && (
           <>
-            <div className="promo-banner-row">
-              {activePromotions.map((promo) => (
-                <div key={promo.id} className="promo-banner">
-                  <strong className="promo-title">{promo.title}</strong>
-                  <p>{promo.description}</p>
-                  <p className="promo-meta">
-                    {promo.targetType === 'single'
-                      ? `Menu: ${(menu.find((m) => m.id === promo.targetMenuId)?.name) || '-'}`
-                      : 'Menu: Semua'}
-                  </p>
-                  {(promo.startTime && promo.endTime) && (
-                    <p className="promo-meta">Jam {promo.startTime} - {promo.endTime}</p>
-                  )}
-                  {promo.appliesOn && (
-                    <p className="promo-meta">{t.promoDay}: {getPromoDayLabel(promo.appliesOn)}</p>
-                  )}
-                  <span className="promo-pill">
-                    {promo.type === 'percent' ? `${promo.value}% OFF` : `${formatIDR(promo.value)} OFF`}
-                  </span>
-                </div>
-              ))}
-            </div>
+            {activePromotions.length > 0 && (
+              <div className="mb-4 grid grid-cols-[auto_1fr_auto] items-center gap-2 sm:gap-2.5">
+                {activePromotions.length > 1 ? (
+                  <button
+                    type="button"
+                    className="rounded-lg border border-white/15 bg-transparent px-3 py-1.5 text-sm text-slate-300 transition hover:bg-white/10 hover:text-white"
+                    onClick={() => setPromoIndex((cur) => (cur - 1 + activePromotions.length) % activePromotions.length)}
+                  >
+                    ‹
+                  </button>
+                ) : <span />}
+                {(() => {
+                  const promo = activePromotions[promoIndex]
+                  return (
+                    <div key={promo.id} className="flex flex-col overflow-hidden rounded-xl border border-amber-300/45 bg-gradient-to-br from-amber-300/25 to-amber-300/10">
+                      {promo.image && (
+                        <div className="aspect-[2/1] w-full overflow-hidden bg-black/20">
+                          <img src={promo.image} alt="" className="h-full w-full object-cover" onError={(e) => { e.target.style.display = 'none' }} />
+                        </div>
+                      )}
+                      <div className="p-3.5">
+                        <strong className="mb-1 block text-base">{promo.title}</strong>
+                        <p className="mt-1 text-sm text-slate-300">{promo.description}</p>
+                        <p className="mt-1 text-xs text-amber-100">
+                          {promo.targetType === 'single'
+                            ? `Menu: ${(menu.find((m) => m.id === promo.targetMenuId)?.name) || '-'}`
+                            : promo.targetType === 'multiple'
+                              ? `Menu: ${Array.isArray(promo.targetMenuIds) ? promo.targetMenuIds.length : 0} pilihan`
+                              : 'Menu: Semua'}
+                        </p>
+                        {(promo.startTime && promo.endTime) && (
+                          <p className="mt-1 text-xs text-amber-100">Jam {promo.startTime} - {promo.endTime}</p>
+                        )}
+                        {promo.appliesOn && (
+                          <p className="mt-1 text-xs text-amber-100">{t.promoDay}: {getPromoDayLabel(promo.appliesOn)}</p>
+                        )}
+                        <span className="mt-2 inline-block rounded-full bg-white px-2 py-1 text-xs font-bold text-amber-700">
+                          {promo.type === 'percent' ? `${promo.value}% OFF` : `${formatIDR(promo.value)} OFF`}
+                        </span>
+                      </div>
+                    </div>
+                  )
+                })()}
+                {activePromotions.length > 1 ? (
+                  <button
+                    type="button"
+                    className="rounded-lg border border-white/15 bg-transparent px-3 py-1.5 text-sm text-slate-300 transition hover:bg-white/10 hover:text-white"
+                    onClick={() => setPromoIndex((cur) => (cur + 1) % activePromotions.length)}
+                  >
+                    ›
+                  </button>
+                ) : <span />}
+              </div>
+            )}
             <input
-              className="menu-search"
+              className="mb-4 w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2.5 text-sm text-white sm:px-4 sm:py-3"
               placeholder={t.search}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            <div className="menu-grid">
+            <div className="grid grid-cols-1 gap-3 pb-4 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
               {filteredMenu.map((item) => (
-                <div key={item.id} className="menu-wrapper">
-                  <MenuCard item={item} onAdd={addToCart} />
-                  {item.promoLabel && <div className="sold-badge">{t.activePromo}: {item.promoLabel}</div>}
-                  <div className="sold-badge">{item.sold30} {t.sold}</div>
-                </div>
+                <MenuCard key={item.id} item={item} onAdd={addToCart} />
               ))}
             </div>
 
-            <aside className="cart-drawer">
+            <aside className="fixed right-0 bottom-0 left-0 max-h-[58vh] overflow-y-auto rounded-t-3xl border-t border-white/10 bg-[#0f1419f2] px-4 py-4 backdrop-blur-xl sm:max-h-[50vh] sm:px-6 sm:py-5">
               <Cart
                 items={cartItems}
                 onUpdateQty={updateQty}

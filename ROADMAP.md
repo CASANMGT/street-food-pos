@@ -19,6 +19,8 @@ This roadmap tracks next improvements for Street Food POS.
 - Sticky mobile bottom bar for faster buyer checkout access
 - Refactor feature folders based on architecture modules (`buyer`, `merchant`, `display`, `finance`, `promotions`)
 - Introduce shared domain models for menu/order/promo
+- Improve local image compression pipeline before storage sync
+- Add drag-select UI for multi-menu promo targeting at scale
 
 ## Mid Term (v1.4.x)
 

@@ -46,6 +46,7 @@ export const MOCK_PROMOTIONS = [
     value: 15,
     appliesOn: 'weekday',
     active: true,
+    image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600&h=300&fit=crop',
     createdAt: new Date().toISOString(),
   },
   {
@@ -56,6 +57,7 @@ export const MOCK_PROMOTIONS = [
     value: 3000,
     appliesOn: 'weekend',
     active: true,
+    image: 'https://images.unsplash.com/photo-1551024601-bec78aea704b?w=600&h=300&fit=crop',
     createdAt: new Date().toISOString(),
   },
 ]
