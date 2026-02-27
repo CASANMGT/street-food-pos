@@ -2,6 +2,28 @@
 
 All notable changes to Street Food POS are documented here.
 
+## [1.5.2] - 2026-02-27
+
+### Added
+
+- Shared changelog source module at `src/data/changelogData.js` to keep release version and notes in sync between pages
+- Vercel SPA rewrite config (`vercel.json`) so direct route access like `/display` works after deployment
+
+### Changed
+
+- Buyer cart UX moved to compact non-blocking bottom bar so users can continue browsing menu while editing cart
+- Cart model now prevents duplicate row stacking and updates quantity per item reliably
+- Checkout confirmation now allows quantity adjustment before payment with live recalculation for subtotal, discount, total, and ETA
+- Safer mobile tap flow:
+  - separated remove action from `+/-` quantity controls in cart
+  - aligned checkout actions horizontally (`Back to Cart` and `I Have Paid`) with larger tap targets
+- My Booking cards now use clearer state colors aligned with merchant progress semantics:
+  - Waiting (amber), Preparing (purple), Ready (green), Complete (blue)
+- Merchant order action buttons now have distinct high-contrast colors:
+  - `Start Preparing` (blue)
+  - `Mark Ready` (green)
+- Merchant changelog badge/version now reads the latest shared release instead of hardcoded `v1.4.0`
+
 ## [1.5.1] - 2026-02-27
 
 ### Added

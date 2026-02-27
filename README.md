@@ -11,11 +11,14 @@ A modern street food Point of Sale with **Buyer**, **Merchant**, and **Queue Dis
 - View item image, description, price (IDR), cook-time estimate
 - Menu cards include in-card status chips: **Best Seller**, **Promo aktif**, and **Sales (30 hari)**
 - Promotion banner carousel with image-first display
-- **Checkout confirmation page** before pay:
+- Compact non-blocking bottom cart bar (menu stays visible while quantity is edited)
+- Safer cart controls with separated **remove** and **quantity (+/-)** actions
+- **Checkout confirmation page** before pay with editable quantities:
   - subtotal
   - promo discount (minus)
   - final total to pay
   - item-level discount breakdown
+  - live recalculation when quantity changes
 - Pay with QRIS code
 - My Booking tabs: **Waiting / Ready / Complete**
 - Track queue position ("people ahead")
@@ -23,6 +26,9 @@ A modern street food Point of Sale with **Buyer**, **Merchant**, and **Queue Dis
 ### Merchant
 
 - Order board: Pending Payment, Paid, Preparing, Ready
+- Distinct action buttons for kitchen flow:
+  - **Start Preparing** (blue)
+  - **Mark Ready** (green)
 - Move order state and confirm payment
 - Menu management (add/edit/delete + image URL/upload + cook minutes)
 - Promotion management:
@@ -37,6 +43,7 @@ A modern street food Point of Sale with **Buyer**, **Merchant**, and **Queue Dis
 - Dedicated page: `/display`
 - Large queue numbers for **Preparing** and **Ready**
 - Auto-refresh from local storage every 2 seconds
+- Deployment-safe route handling on Vercel via `vercel.json` rewrite (`/(.*) -> /index.html`)
 - Useful for customer-facing screen near pickup area
 
 ### UX and Layout
@@ -46,6 +53,7 @@ A modern street food Point of Sale with **Buyer**, **Merchant**, and **Queue Dis
 - Modern dark theme UI
 - Mobile-friendly checkout/cart improvements
 - In-app changelog popout/page at `/changelog` (synced with latest release notes)
+- Single source for release notes/version at `src/data/changelogData.js`
 
 ## Setup
 
@@ -83,3 +91,9 @@ If env vars are missing, it safely falls back to localStorage mode.
 - `ROADMAP.md` — planned improvements
 - `ARCHITECTURE.md` — system architecture and target structure plan
 - `SKILLS.md` — team and product operation skills matrix
+
+## Deployment Notes (Vercel)
+
+- SPA routes use rewrite fallback in `vercel.json`:
+  - `source: "/(.*)"` -> `destination: "/index.html"`
+- This is required so direct navigation to routes like `/display`, `/merchant`, `/changelog` does not return 404 on refresh.

@@ -291,18 +291,14 @@ export function BuyerPage({ locale = 'id', setLocale }) {
     return { waiting, ready, complete }
   }, [myBookings])
 
-  const cartItems = useMemo(() => {
-    const map = new Map()
-    cart.forEach(({ item, qty }) => {
-      const cur = map.get(item.id)
-      if (cur) cur.qty += qty
-      else map.set(item.id, { item, qty })
-    })
-    return Array.from(map.values())
-  }, [cart])
-
   const addToCart = (item) => {
-    setCart((c) => [...c, { item, qty: 1 }])
+    setCart((c) => {
+      const found = c.find((x) => x.item.id === item.id)
+      if (found) {
+        return c.map((x) => (x.item.id === item.id ? { ...x, qty: x.qty + 1 } : x))
+      }
+      return [...c, { item, qty: 1 }]
+    })
   }
 
   const updateQty = (itemId, qty) => {
@@ -324,7 +320,8 @@ export function BuyerPage({ locale = 'id', setLocale }) {
     return Math.min(item.price, promo.value || 0)
   }
 
-  const handleCheckout = (items, total) => {
+  const buildCheckoutDraft = (items) => {
+    const subtotal = items.reduce((sum, { item, qty }) => sum + (item.price * qty), 0)
     const discountRows = items.map(({ item, qty }) => {
       const promo = promotions.find((p) => {
         if (!p.active || !isInPromoTime(p) || !isInPromoDay(p)) return false
@@ -342,19 +339,37 @@ export function BuyerPage({ locale = 'id', setLocale }) {
       }
     }).filter((r) => r.discount > 0)
     const discountTotal = discountRows.reduce((sum, row) => sum + row.discount, 0)
-    const totalPayable = Math.max(0, total - discountTotal)
+    const totalPayable = Math.max(0, subtotal - discountTotal)
     const estimatedMinutes = items.reduce(
       (sum, { item, qty }) => sum + (item.cookMinutes || 5) * qty,
       0
     )
-    setCheckoutDraft({
+    return {
       items,
-      subtotal: total,
+      subtotal,
       discountRows,
       discountTotal,
       totalPayable,
       estimatedMinutes,
-    })
+    }
+  }
+
+  const handleCheckout = (items) => {
+    setCheckoutDraft(buildCheckoutDraft(items))
+  }
+
+  const updateCheckoutQty = (itemId, qty) => {
+    if (!checkoutDraft) return
+    const nextItems = qty <= 0
+      ? checkoutDraft.items.filter((x) => x.item.id !== itemId)
+      : checkoutDraft.items.map((x) => (
+        x.item.id === itemId ? { ...x, qty } : x
+      ))
+    if (nextItems.length === 0) {
+      setCheckoutDraft(null)
+      return
+    }
+    setCheckoutDraft(buildCheckoutDraft(nextItems))
   }
 
   const confirmPayment = () => {
@@ -392,17 +407,44 @@ export function BuyerPage({ locale = 'id', setLocale }) {
     return `~${mins} ${t.minuteLabel}`
   }
 
+  const getBookingCardClass = (order) => {
+    if (order.status === 'ready') return 'booking-card-ready'
+    if (order.status === 'completed') return 'booking-card-complete'
+    if (order.status === 'preparing') return 'booking-card-preparing'
+    return 'booking-card-waiting'
+  }
+
   if (checkoutDraft) {
     return (
       <AppLayout topBarTitle={t.checkoutConfirm} sidebar={buyerSidebar}>
         <div className="checkout-success">
           <div className="success-card checkout-confirm-card">
-            <h2>{t.checkoutConfirm}</h2>
+            <h2 className="checkout-title">{t.checkoutConfirm}</h2>
+            <p className="checkout-subtitle">Review your order and adjust quantity before payment.</p>
             <ul className="checkout-items">
               {checkoutDraft.items.map(({ item, qty }) => (
                 <li key={item.id}>
-                  <span>{item.name} x{qty}</span>
-                  <strong>{formatIDR(item.price * qty)}</strong>
+                  <div className="checkout-item-main">
+                    <span className="checkout-item-name">{item.name}</span>
+                    <div className="checkout-item-qty">
+                      <button
+                        type="button"
+                        className="checkout-qty-btn"
+                        onClick={() => updateCheckoutQty(item.id, qty - 1)}
+                      >
+                        −
+                      </button>
+                      <span className="checkout-qty-value">{qty}</span>
+                      <button
+                        type="button"
+                        className="checkout-qty-btn"
+                        onClick={() => updateCheckoutQty(item.id, qty + 1)}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                  <strong className="checkout-item-price">{formatIDR(item.price * qty)}</strong>
                 </li>
               ))}
             </ul>
@@ -426,12 +468,12 @@ export function BuyerPage({ locale = 'id', setLocale }) {
               orderId={`draft-${Date.now()}`}
               size={170}
             />
-            <div className="menu-form-actions">
-              <button className="btn-primary" onClick={confirmPayment}>
-                {t.confirmPaid}
-              </button>
-              <button className="status-btn" type="button" onClick={() => setCheckoutDraft(null)}>
+            <div className="checkout-actions">
+              <button className="status-btn checkout-back-btn" type="button" onClick={() => setCheckoutDraft(null)}>
                 {t.backCart}
+              </button>
+              <button className="btn-primary checkout-pay-btn" onClick={confirmPayment}>
+                {t.confirmPaid}
               </button>
             </div>
           </div>
@@ -490,7 +532,7 @@ export function BuyerPage({ locale = 'id', setLocale }) {
         </>
       )}
     >
-      <div className="relative pb-[220px] sm:pb-[200px]">
+      <div className="relative pb-[120px] sm:pb-[116px]">
         {buyerTab === 'menu' && (
           <>
             {activePromotions.length > 0 && (
@@ -559,12 +601,13 @@ export function BuyerPage({ locale = 'id', setLocale }) {
               ))}
             </div>
 
-            <aside className="fixed right-0 bottom-0 left-0 max-h-[58vh] overflow-y-auto rounded-t-3xl border-t border-white/10 bg-[#0f1419f2] px-4 py-4 backdrop-blur-xl sm:max-h-[50vh] sm:px-6 sm:py-5">
+            <aside className="fixed right-0 bottom-0 left-0 border-t border-white/10 bg-[#0f1419f2] px-3 py-3 backdrop-blur-xl sm:px-5">
               <Cart
-                items={cartItems}
+                items={cart}
                 onUpdateQty={updateQty}
                 onRemove={removeFromCart}
                 onCheckout={handleCheckout}
+                compact
               />
             </aside>
           </>
@@ -594,10 +637,12 @@ export function BuyerPage({ locale = 'id', setLocale }) {
                   <h3 className="sidebar-label">{t.waiting} ({bookingGroups.waiting.length})</h3>
                   {bookingGroups.waiting.length === 0 && <p className="empty-state">{t.noBooking}</p>}
                   {bookingGroups.waiting.map((order) => (
-                    <article key={order.id} className="booking-card">
+                    <article key={order.id} className={`booking-card ${getBookingCardClass(order)}`}>
                       <div className="booking-head">
                         <QueueBadge queueNumber={order.queueNumber} />
-                        <span className="booking-status booking-status-waiting">{t.waiting}</span>
+                        <span className={`booking-status ${order.status === 'preparing' ? 'booking-status-preparing' : 'booking-status-waiting'}`}>
+                          {order.status === 'preparing' ? t.progress : t.waiting}
+                        </span>
                       </div>
                       <p className="booking-countdown">{t.waitEstimate}: {getCountdown(order)}</p>
                       <p className="booking-ahead">{countPeopleInFront(orders, order.queueNumber)} {t.peopleAhead}</p>
@@ -636,10 +681,10 @@ export function BuyerPage({ locale = 'id', setLocale }) {
               <>
                 {bookingGroups.complete.length === 0 && <p className="empty-state">{t.noBooking}</p>}
                 {bookingGroups.complete.map((order) => (
-                  <article key={order.id} className="booking-card">
+                  <article key={order.id} className={`booking-card ${getBookingCardClass(order)}`}>
                     <div className="booking-head">
                       <QueueBadge queueNumber={order.queueNumber} />
-                      <span className="booking-status">{t.complete}</span>
+                      <span className="booking-status booking-status-complete">{t.complete}</span>
                     </div>
                     <p className="booking-total">{formatIDR(order.total)}</p>
                   </article>

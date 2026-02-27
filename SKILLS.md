@@ -9,6 +9,7 @@ Suggested skill ownership for operating and improving Street Food POS.
 - Basic pricing and bundling decisions for street-food context
 - Bilingual UX copy writing (Indonesian + English)
 - Checkout confirmation UX with transparent discount communication
+- Touch-safe mobile interaction design (button spacing, accidental-tap prevention)
 
 ## Merchant Team Skills
 
@@ -17,6 +18,7 @@ Suggested skill ownership for operating and improving Street Food POS.
 - Queue display management for customer communication
 - Menu upkeep (photo quality, descriptions, cook-time estimates)
 - Image optimization workflow for local uploads (resolution/compression)
+- Color-state recognition discipline for kitchen progress actions (Paid -> Preparing -> Ready)
 
 ## Technical Skills
 
@@ -26,6 +28,8 @@ Suggested skill ownership for operating and improving Street Food POS.
 - Data reporting basics (CSV export, KPI interpretation)
 - Promotion and checkout calculation integrity (discount math validation)
 - Client-side file handling (local upload to Data URL + preview/fallback)
+- SPA deployment routing (Vercel rewrite fallback for deep links)
+- Release-note governance with a single source of truth (`changelogData.js`)
 
 ## Recommended Next Skills to Add
 

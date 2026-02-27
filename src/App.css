@@ -414,7 +414,18 @@ body {
 }
 
 .checkout-confirm-card {
-  max-width: 440px;
+  max-width: 560px;
+  text-align: left;
+}
+
+.checkout-title {
+  margin-bottom: 0.35rem;
+}
+
+.checkout-subtitle {
+  margin-bottom: 0.75rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
 }
 
 .checkout-items {
@@ -433,8 +444,70 @@ body {
   padding: 0.2rem 0;
 }
 
+.checkout-items li {
+  align-items: center;
+  padding: 0.55rem 0.25rem;
+}
+
+.checkout-item-main {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.checkout-item-name {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.checkout-item-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.checkout-qty-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: var(--text);
+  font-size: 1rem;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.checkout-qty-btn:hover {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(251, 191, 36, 0.35);
+}
+
+.checkout-qty-value {
+  min-width: 20px;
+  text-align: center;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.checkout-item-price {
+  white-space: nowrap;
+  color: var(--amber);
+}
+
 .checkout-summary {
   margin-bottom: 0.75rem;
+  padding: 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .checkout-summary p:last-child {
@@ -446,6 +519,30 @@ body {
   margin-bottom: 0.75rem;
   font-size: 0.82rem;
   color: var(--amber);
+  padding: 0.55rem 0.65rem;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.checkout-actions {
+  margin-top: 0.35rem;
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+}
+
+.checkout-pay-btn {
+  margin-top: 0;
+  flex: 1 1 55%;
+  min-height: 44px;
+}
+
+.checkout-back-btn {
+  flex: 1 1 45%;
+  min-height: 44px;
+  padding: 0.75rem 1rem;
+  font-weight: 600;
+  font-size: 0.9rem;
 }
 
 /* Checkout success */
@@ -575,6 +672,18 @@ body {
     padding: 1rem 0;
     min-height: auto;
   }
+
+  .checkout-item-main {
+    gap: 0.45rem;
+  }
+
+  .checkout-item-name {
+    max-width: 145px;
+  }
+
+  .checkout-actions {
+    gap: 0.7rem;
+  }
 }
 
 /* Queue badge */
@@ -633,6 +742,26 @@ body {
   border-radius: var(--radius);
   padding: 1.25rem;
   backdrop-filter: blur(12px);
+}
+
+.order-card-stage-pending {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.1), rgba(255, 255, 255, 0.03));
+}
+
+.order-card-stage-paid {
+  border-color: rgba(59, 130, 246, 0.4);
+  background: linear-gradient(180deg, rgba(59, 130, 246, 0.12), rgba(255, 255, 255, 0.03));
+}
+
+.order-card-stage-preparing {
+  border-color: rgba(168, 85, 247, 0.4);
+  background: linear-gradient(180deg, rgba(168, 85, 247, 0.12), rgba(255, 255, 255, 0.03));
+}
+
+.order-card-stage-ready {
+  border-color: rgba(34, 197, 94, 0.45);
+  background: linear-gradient(180deg, rgba(34, 197, 94, 0.14), rgba(255, 255, 255, 0.03));
 }
 
 .order-header {
@@ -697,6 +826,36 @@ body {
   background: var(--accent);
   border-color: var(--accent);
   color: white;
+}
+
+.status-btn-start-preparing {
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.95), rgba(37, 99, 235, 0.95));
+  border-color: rgba(59, 130, 246, 0.95);
+  color: #fff;
+}
+
+.status-btn-start-preparing:hover {
+  background: linear-gradient(135deg, rgba(96, 165, 250, 1), rgba(59, 130, 246, 1));
+  border-color: rgba(96, 165, 250, 1);
+}
+
+.status-btn-mark-ready {
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.95), rgba(22, 163, 74, 0.95));
+  border-color: rgba(34, 197, 94, 0.95);
+  color: #fff;
+}
+
+.status-btn-mark-ready:hover {
+  background: linear-gradient(135deg, rgba(74, 222, 128, 1), rgba(34, 197, 94, 1));
+  border-color: rgba(74, 222, 128, 1);
+}
+
+.status-btn-lg {
+  width: 100%;
+  min-height: 46px;
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+  font-weight: 700;
 }
 
 /* Menu management */
@@ -852,9 +1011,36 @@ body {
   border-color: rgba(34, 197, 94, 0.38);
 }
 
+.booking-status-preparing {
+  color: #d8b4fe;
+  background: rgba(168, 85, 247, 0.2);
+  border-color: rgba(168, 85, 247, 0.4);
+}
+
+.booking-status-complete {
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(59, 130, 246, 0.35);
+}
+
+.booking-card-waiting {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.09), rgba(255, 255, 255, 0.03));
+}
+
+.booking-card-preparing {
+  border-color: rgba(168, 85, 247, 0.4);
+  background: linear-gradient(180deg, rgba(168, 85, 247, 0.11), rgba(255, 255, 255, 0.03));
+}
+
 .booking-card-ready {
   border-color: rgba(34, 197, 94, 0.38);
   background: linear-gradient(180deg, rgba(34, 197, 94, 0.08), rgba(255, 255, 255, 0.03));
+}
+
+.booking-card-complete {
+  border-color: rgba(59, 130, 246, 0.35);
+  background: linear-gradient(180deg, rgba(59, 130, 246, 0.11), rgba(255, 255, 255, 0.03));
 }
 
 .booking-ready-message {

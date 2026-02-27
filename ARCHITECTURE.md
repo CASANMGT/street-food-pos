@@ -17,10 +17,13 @@ This document describes the current architecture and the target system structure
   - `usePromotions()`
 - **Core data files**:
   - `src/data/menuData.js` (seed + mock data + queue helpers)
+  - `src/data/changelogData.js` (single source for release entries and latest version badge)
   - `src/hooks/useLocalStorage.js` (storage-backed state)
 - **UI layer**:
   - Shared layout: `src/components/AppLayout.jsx`
   - Feature components: menu cards, cart, QRIS, queue badge
+- **Deployment config**:
+  - `vercel.json` provides SPA route rewrite fallback for deep links
 
 ## 2) Target Architecture (v2 Plan)
 
@@ -79,6 +82,7 @@ src/
 - Keep localStorage adapter for backward compatibility
 - Normalize promotion target schema for `all | single | multiple` menu references
 - Normalize media handling strategy for `image_url | image_data` payloads
+- Continue touch-safe UX hardening for mobile controls (prevent accidental destructive taps)
 
 ### Phase B: Introduce Backend
 

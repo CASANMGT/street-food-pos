@@ -8,9 +8,10 @@ import { QueueBadge } from '../components/QueueBadge'
 import { formatIDR } from '../utils/formatIDR'
 import { isSupabaseEnabled } from '../services/supabaseClient'
 import { supabaseStore } from '../services/supabaseStore'
+import { LATEST_CHANGELOG_VERSION } from '../data/changelogData'
 
 export function MerchantPage({ locale = 'id', setLocale }) {
-  const CHANGELOG_VERSION = 'v1.4.0'
+  const CHANGELOG_VERSION = LATEST_CHANGELOG_VERSION
   const PROMO_TIME_PRESETS = {
     allDay: { label: 'All Day', start: null, end: null },
     morning: { label: 'Morning (08:00-11:00)', start: '08:00', end: '11:00' },
@@ -352,8 +353,16 @@ export function MerchantPage({ locale = 'id', setLocale }) {
     }
   }
 
+  const getOrderStageClass = (order) => {
+    if (order.paymentStatus !== 'paid') return 'order-card-stage-pending'
+    if (order.status === 'pending') return 'order-card-stage-paid'
+    if (order.status === 'preparing') return 'order-card-stage-preparing'
+    if (order.status === 'ready') return 'order-card-stage-ready'
+    return ''
+  }
+
   const renderOrderCard = (order, actionNode) => (
-    <div key={order.id} className="order-card">
+    <div key={order.id} className={`order-card ${getOrderStageClass(order)}`}>
       <div className="order-header">
         <QueueBadge queueNumber={order.queueNumber} />
         <span className="order-time">
@@ -520,7 +529,7 @@ export function MerchantPage({ locale = 'id', setLocale }) {
               <section className="orders-column">
                 <h3>Paid ({paidOrders.length})</h3>
                 {paidOrders.map((order) => renderOrderCard(order, (
-                  <button className="status-btn active" onClick={() => moveOrderStatus(order.id, 'preparing')}>
+                  <button className="status-btn status-btn-start-preparing status-btn-lg" onClick={() => moveOrderStatus(order.id, 'preparing')}>
                     Start Preparing
                   </button>
                 )))}
@@ -528,7 +537,7 @@ export function MerchantPage({ locale = 'id', setLocale }) {
               <section className="orders-column">
                 <h3>Preparing ({preparingOrders.length})</h3>
                 {preparingOrders.map((order) => renderOrderCard(order, (
-                  <button className="status-btn active" onClick={() => moveOrderStatus(order.id, 'ready')}>
+                  <button className="status-btn status-btn-mark-ready status-btn-lg" onClick={() => moveOrderStatus(order.id, 'ready')}>
                     Mark Ready
                   </button>
                 )))}
