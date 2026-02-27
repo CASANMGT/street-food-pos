@@ -1162,7 +1162,7 @@ body {
 
 .bar-group {
   display: grid;
-  grid-template-rows: 1fr auto;
+  grid-template-rows: 1fr auto auto;
   gap: 0.3rem;
   justify-items: center;
   height: 100%;
@@ -1170,6 +1170,7 @@ body {
   border: none;
   padding: 0;
   cursor: pointer;
+  position: relative;
 }
 
 .bar {
@@ -1190,6 +1191,64 @@ body {
 .bar-group span {
   font-size: 0.65rem;
   color: var(--text-muted);
+}
+
+.bar-fixed-label {
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  font-size: 0.62rem;
+  line-height: 1;
+  padding: 0.2rem 0.35rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(17, 24, 39, 0.9);
+  color: #e5e7eb;
+  max-width: 92px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.finance-selected-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  background: rgba(251, 191, 36, 0.14);
+  color: #fef3c7;
+  font-size: 0.7rem;
+  padding: 0.2rem 0.55rem;
+}
+
+.finance-range-presets {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.finance-range-btn {
+  padding: 0.35rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.finance-range-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.finance-range-btn.active {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.2);
+  color: #fef3c7;
 }
 
 .bar-group.active .bar {

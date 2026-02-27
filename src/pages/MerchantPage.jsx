@@ -63,6 +63,7 @@ export function MerchantPage({ locale = 'id', setLocale }) {
   const [selectedAnalyticsDay, setSelectedAnalyticsDay] = useState(null)
   const [financeDateFrom, setFinanceDateFrom] = useState('')
   const [financeDateTo, setFinanceDateTo] = useState('')
+  const [financeRangePreset, setFinanceRangePreset] = useState('last7')
   const [txPage, setTxPage] = useState(1)
   const [selectedReceipt, setSelectedReceipt] = useState(null)
   const [toast, setToast] = useState(null)
@@ -184,9 +185,31 @@ export function MerchantPage({ locale = 'id', setLocale }) {
   }, [])
   const latest7dKey = useMemo(() => toLocalDayKey(new Date()), [])
 
+  const getDateKeyOffset = (offsetDays) => {
+    const d = new Date()
+    d.setHours(0, 0, 0, 0)
+    d.setDate(d.getDate() + offsetDays)
+    return toLocalDayKey(d)
+  }
+
   useEffect(() => {
     if (!financeDateFrom) setFinanceDateFrom(earliest7dKey)
     if (!financeDateTo) setFinanceDateTo(latest7dKey)
+  }, [financeDateFrom, financeDateTo, earliest7dKey, latest7dKey])
+
+  useEffect(() => {
+    if (!financeDateFrom || !financeDateTo) return
+    const todayKey = getDateKeyOffset(0)
+    const yesterdayKey = getDateKeyOffset(-1)
+    if (financeDateFrom === todayKey && financeDateTo === todayKey) {
+      setFinanceRangePreset('today')
+    } else if (financeDateFrom === yesterdayKey && financeDateTo === yesterdayKey) {
+      setFinanceRangePreset('yesterday')
+    } else if (financeDateFrom === earliest7dKey && financeDateTo === latest7dKey) {
+      setFinanceRangePreset('last7')
+    } else {
+      setFinanceRangePreset('custom')
+    }
   }, [financeDateFrom, financeDateTo, earliest7dKey, latest7dKey])
 
   const financeOrders = useMemo(() => {
@@ -200,24 +223,11 @@ export function MerchantPage({ locale = 'id', setLocale }) {
     })
   }, [financeBaseOrders, financeDateFrom, financeDateTo])
 
-  const revenue = financeOrders.reduce((sum, o) => sum + o.total, 0)
-  const transactionsCount = financeOrders.length
-  const avgTicket = transactionsCount > 0 ? Math.round(revenue / transactionsCount) : 0
-
   const bestSelling7 = useMemo(() => {
     const map = new Map()
     financeOrders.forEach((o) => o.items.forEach((it) => map.set(it.name, (map.get(it.name) || 0) + it.qty)))
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, 10)
   }, [financeOrders])
-
-  const todayStart = useMemo(() => {
-    const d = new Date()
-    d.setHours(0, 0, 0, 0)
-    return d.getTime()
-  }, [])
-  const todayRevenue = orders
-    .filter((o) => o.paymentStatus === 'paid' && new Date(o.createdAt).getTime() >= todayStart)
-    .reduce((sum, o) => sum + o.total, 0)
 
   const analyticsDaily = useMemo(() => {
     const days = 7
@@ -264,9 +274,18 @@ export function MerchantPage({ locale = 'id', setLocale }) {
     () => analyticsDaily.find((d) => d.key === selectedAnalyticsDay)?.label || null,
     [analyticsDaily, selectedAnalyticsDay]
   )
+  const selectedAnalyticsPoint = useMemo(
+    () => analyticsDaily.find((d) => d.key === selectedAnalyticsDay) || null,
+    [analyticsDaily, selectedAnalyticsDay]
+  )
   const perPage = 5
   const totalTxPages = Math.max(1, Math.ceil(filteredFinanceOrders.length / perPage))
   const pagedTransactions = filteredFinanceOrders.slice((txPage - 1) * perPage, txPage * perPage)
+  const selectedDayRevenue = selectedAnalyticsPoint?.revenue || 0
+  const selectedDayTransactions = selectedAnalyticsPoint?.tx || 0
+  const selectedDayAvgTicket = selectedDayTransactions > 0
+    ? Math.round(selectedDayRevenue / selectedDayTransactions)
+    : 0
 
   useEffect(() => {
     if (txPage > totalTxPages) setTxPage(totalTxPages)
@@ -292,10 +311,11 @@ export function MerchantPage({ locale = 'id', setLocale }) {
       o.receiptId || o.id,
       new Date(o.createdAt).toLocaleString('id-ID'),
       o.paymentStatus || '',
+      o.status || '',
       o.items.map((it) => `${it.name} x${it.qty}`).join('; '),
       o.total,
     ])
-    const header = ['Receipt ID', 'Date', 'Payment Status', 'Items', 'Total IDR']
+    const header = ['Receipt ID', 'Date', 'Payment Status', 'Order Status', 'Items', 'Total IDR']
     const csv = [header, ...rows]
       .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
       .join('\n')
@@ -303,10 +323,27 @@ export function MerchantPage({ locale = 'id', setLocale }) {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = 'transactions-7d.csv'
+    link.download = 'transactions-by-date.csv'
     link.click()
     URL.revokeObjectURL(url)
-    showToast('CSV exported')
+    showToast('CSV exported based on selected date range')
+  }
+
+  const applyFinancePreset = (preset) => {
+    const todayKey = getDateKeyOffset(0)
+    if (preset === 'today') {
+      setFinanceDateFrom(todayKey)
+      setFinanceDateTo(todayKey)
+      return
+    }
+    if (preset === 'yesterday') {
+      const yesterdayKey = getDateKeyOffset(-1)
+      setFinanceDateFrom(yesterdayKey)
+      setFinanceDateTo(yesterdayKey)
+      return
+    }
+    setFinanceDateFrom(earliest7dKey)
+    setFinanceDateTo(latest7dKey)
   }
 
   const setOrderPaymentPaid = (orderId) => {
@@ -850,7 +887,30 @@ export function MerchantPage({ locale = 'id', setLocale }) {
             </button>
           </div>
           <div className="mb-4 flex flex-wrap items-center gap-2">
-            <label className="text-sm text-slate-400">Range: Last 7 Days</label>
+            <label className="text-sm text-slate-400">Range:</label>
+            <div className="finance-range-presets">
+              <button
+                type="button"
+                className={`finance-range-btn ${financeRangePreset === 'today' ? 'active' : ''}`}
+                onClick={() => applyFinancePreset('today')}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                className={`finance-range-btn ${financeRangePreset === 'yesterday' ? 'active' : ''}`}
+                onClick={() => applyFinancePreset('yesterday')}
+              >
+                Yesterday
+              </button>
+              <button
+                type="button"
+                className={`finance-range-btn ${financeRangePreset === 'last7' ? 'active' : ''}`}
+                onClick={() => applyFinancePreset('last7')}
+              >
+                Last 7 Days
+              </button>
+            </div>
             <input
               className="rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm text-white"
               type="date"
@@ -878,7 +938,12 @@ export function MerchantPage({ locale = 'id', setLocale }) {
                 )}
                 <div className="grid gap-3 md:grid-cols-2">
                   <section className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
-                    <h4 className="mb-2 text-sm text-slate-400">Earnings</h4>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <h4 className="text-sm text-slate-400">Earnings</h4>
+                      <span className="finance-selected-pill">
+                        {selectedDayLabel ? `${selectedDayLabel}: ${formatIDR(selectedAnalyticsPoint?.revenue || 0)}` : 'Tap a bar'}
+                      </span>
+                    </div>
                     <div className="bar-chart">
                       {analyticsDaily.map((d) => (
                         <button
@@ -887,6 +952,7 @@ export function MerchantPage({ locale = 'id', setLocale }) {
                           className={`bar-group ${selectedAnalyticsDay === d.key ? 'active' : ''}`}
                           onClick={() => setSelectedAnalyticsDay((cur) => (cur === d.key ? null : d.key))}
                         >
+                          {selectedAnalyticsDay === d.key && <strong className="bar-fixed-label">{formatIDR(d.revenue)}</strong>}
                           <div
                             className="bar revenue"
                             style={{ height: `${toVisibleBarHeight(d.revenue, revenueSeries)}%` }}
@@ -898,7 +964,12 @@ export function MerchantPage({ locale = 'id', setLocale }) {
                     </div>
                   </section>
                   <section className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
-                    <h4 className="mb-2 text-sm text-slate-400">Transactions</h4>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <h4 className="text-sm text-slate-400">Transactions</h4>
+                      <span className="finance-selected-pill">
+                        {selectedDayLabel ? `${selectedDayLabel}: ${selectedAnalyticsPoint?.tx || 0} tx` : 'Tap a bar'}
+                      </span>
+                    </div>
                     <div className="bar-chart">
                       {analyticsDaily.map((d) => (
                         <button
@@ -907,6 +978,7 @@ export function MerchantPage({ locale = 'id', setLocale }) {
                           className={`bar-group ${selectedAnalyticsDay === d.key ? 'active' : ''}`}
                           onClick={() => setSelectedAnalyticsDay((cur) => (cur === d.key ? null : d.key))}
                         >
+                          {selectedAnalyticsDay === d.key && <strong className="bar-fixed-label">{d.tx} tx</strong>}
                           <div
                             className="bar tx"
                             style={{ height: `${toVisibleBarHeight(d.tx, txSeries)}%` }}
@@ -918,35 +990,21 @@ export function MerchantPage({ locale = 'id', setLocale }) {
                     </div>
                   </section>
                 </div>
-              </div>
-              <div className="mb-3 grid gap-3 md:grid-cols-3">
-                <div className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/5 p-3">
-                  <span className="text-sm text-slate-400">Today Revenue</span>
-                  <strong>{formatIDR(todayRevenue)}</strong>
-                </div>
-                <div className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/5 p-3">
-                  <span className="text-sm text-slate-400">Filtered Orders</span>
-                  <strong>{transactionsCount}</strong>
-                </div>
-                <div className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/5 p-3">
-                  <span className="text-sm text-slate-400">Filtered Avg Ticket</span>
-                  <strong>{formatIDR(avgTicket)}</strong>
-                </div>
-              </div>
-              <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3">
-                <span className="text-sm text-slate-400">Revenue (Last 7 Days)</span>
-                <strong>{formatIDR(revenue)}</strong>
                 {selectedDayLabel && (
-                  <>
-                    <span className="text-sm text-slate-400">| Filtered day: {selectedDayLabel}</span>
-                    <button
-                      type="button"
-                      className="rounded-lg border border-white/10 px-3 py-1 text-sm text-slate-300"
-                      onClick={() => setSelectedAnalyticsDay(null)}
-                    >
-                      Clear
-                    </button>
-                  </>
+                  <div className="mt-3 grid gap-2 rounded-xl border border-amber-300/25 bg-amber-300/10 p-3 md:grid-cols-3">
+                    <div>
+                      <p className="text-xs text-amber-100">Selected Day</p>
+                      <strong>{selectedDayLabel}</strong>
+                    </div>
+                    <div>
+                      <p className="text-xs text-amber-100">Selected Revenue</p>
+                      <strong>{formatIDR(selectedDayRevenue)}</strong>
+                    </div>
+                    <div>
+                      <p className="text-xs text-amber-100">Selected Transactions</p>
+                      <strong>{selectedDayTransactions} · Avg {formatIDR(selectedDayAvgTicket)}</strong>
+                    </div>
+                  </div>
                 )}
               </div>
               <div className="flex flex-col gap-2">
